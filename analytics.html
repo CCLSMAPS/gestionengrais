@@ -1194,7 +1194,11 @@ $("#pdfDashBtn").onclick = async () => {
     return toast("لا توجد بيانات مطابقة للتصدير حالياً", 1);
   }
   if (typeof window.exportAnalyticsPdf !== "function") {
-    return toast("تعذّر تحميل أداة تصدير PDF، أعد تحميل الصفحة", 1);
+    if (typeof window.printAnalyticsReport === "function") {
+      window.printAnalyticsReport(buildAnalyticsReportPayload(), (msg, isErr) => toast(msg, isErr ? 1 : 0));
+      return;
+    }
+    return toast("تعذّر تحميل أداة التقرير. أعد تحميل الصفحة أو اسمح بالنوافذ المنبثقة.", 1);
   }
   const b = $("#pdfDashBtn"), orig = b.textContent;
   b.disabled = true; b.textContent = "جارٍ إنشاء PDF...";
