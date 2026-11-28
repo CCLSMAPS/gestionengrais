@@ -532,171 +532,149 @@ export interface AnalyticsReportPayload {
 }
 
 export function buildAnalyticsReportHtml(payload: AnalyticsReportPayload): string {
-  const nowStr = new Date().toLocaleString("fr-FR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const f = payload.filters || {};
-  const filterParts = [
-    `السنة: ${f.year || "الكل"}`,
-    `المخزن: ${f.warehouse || "الكل"}`,
-    `السماد: ${f.product || "الكل"}`,
-    `المحصول: ${f.culture || "الكل"}`,
-    `المنطقة: ${f.region || "الكل"}`,
-  ];
-
-  const cardsHtml = (payload.cards || [])
-    .map(
-      (c) => `
-      <div style="border:1px solid #c5d3ca;background:#f8faf8;border-radius:6px;padding:10px 12px;">
-        <div style="font-size:11px;color:#55635a;margin-bottom:4px;">${escHtml(c.label)}</div>
-        <div style="font-size:16px;font-weight:700;color:#175236;">${escHtml(c.value)}</div>
-      </div>`
-    )
-    .join("");
-
-  const maxCropQty = Math.max(
-    1,
-    ...(payload.cropRows || []).map((r) => Math.max(Number(r.withdrawnQty || 0), Number(r.invoicedQty || 0)))
-  );
-
-  const cropTableRows = (payload.cropRows || []).length
-    ? payload.cropRows
-        .map((r) => {
-          const pct = r.invoicedQty > 0 ? (r.withdrawnQty / r.invoicedQty) * 100 : 0;
-          const barVal = Math.max(Number(r.withdrawnQty || 0), Number(r.invoicedQty || 0));
-          const barWidth = Math.max(4, Math.min(100, Math.round((barVal / maxCropQty) * 100)));
-          return `
-          <tr style="break-inside:avoid;">
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:right;font-weight:700;color:#175236;">
-              <div>${escHtml(r.culture)}</div>
-              <div style="margin-top:3px;height:5px;width:100%;background:#e6ece8;border-radius:3px;overflow:hidden;">
-                <div style="height:100%;width:${barWidth}%;background:#175236;"></div>
-              </div>
-            </td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(r.invoiceCount)}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(r.withdrawalCount ?? 0)}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(r.invoicedQty))}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;font-weight:700;">${escHtml(fmtArea(r.withdrawnQty))}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(r.remainingQty))}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(pct))}%</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${r.invoicedValueDzd && r.invoicedValueDzd > 0 ? escHtml(fmtArea(r.invoicedValueDzd)) : "—"}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(r.topProduct || "—")}</td>
-          </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="9" style="border:1px solid #cfd8dc;padding:12px;text-align:center;color:#55635a;">لا توجد بيانات محاصيل مطابقة للفلاتر المحددة.</td></tr>`;
-
-  const monthlyTableRows = (payload.monthlyRows || []).length
-    ? payload.monthlyRows
-        .map((m) => {
-          const net = Number(m.receivedQty || 0) - Number(m.withdrawnQty || 0);
-          return `
-          <tr style="break-inside:avoid;">
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:right;font-weight:700;">${escHtml(m.label)} (${escHtml(m.month)})</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(m.receiptCount)}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(m.receivedQty))}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(m.withdrawnQty))}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;color:${net < 0 ? "#b91c1c" : "#175236"};font-weight:700;">${net >= 0 ? "+" : ""}${escHtml(fmtArea(net))}</td>
-            <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(m.topProduct || "—")}</td>
-          </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="6" style="border:1px solid #cfd8dc;padding:12px;text-align:center;color:#55635a;">لا توجد عمليات شهرية مطابقة للفلاتر المحددة.</td></tr>`;
-
   const cfg = readRuntimeSettings();
-  const logoImg = cfg.printShowLogo
-    ? `<img src="f761c70c-5eb3-4726-ab98-708bc5fb8c35.jfif" alt="CCLS" style="height:52px;width:auto;object-fit:contain;" />`
-    : `<span style="width:52px;display:inline-block;"></span>`;
-
-  return `
-    <div dir="rtl" style="font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;background:#ffffff;color:#14221a;padding:18px 22px;box-sizing:border-box;">
-      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #175236;padding-bottom:10px;margin-bottom:12px;gap:12px;">
-        ${logoImg}
-        <div style="text-align:center;flex:1;">
-          <div style="font-size:13px;font-weight:700;color:#175236;">${escHtml(cfg.orgName)}</div>
-          <div style="font-size:17px;font-weight:700;margin-top:3px;color:#111111;">التقرير التحليلي لاستهلاك الأسمدة حسب المحصول والواردات الشهرية</div>
-          <div style="font-size:11px;color:#55635a;margin-top:3px;">تاريخ الطباعة: ${escHtml(nowStr)} | ${escHtml(filterParts.join(" · "))}</div>
-        </div>
-        ${logoImg}
-      </div>
-
-      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px;">
-        ${cardsHtml}
-      </div>
-
-      <div style="font-size:13px;font-weight:700;color:#175236;margin:10px 0 6px;">1. توزيع الفواتير والكميات المسحوبة حسب نوع المحصول (Culture)</div>
-      <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#14221a;background:#ffffff;margin-bottom:14px;">
-        <thead>
-          <tr style="background:#e8f2ec;color:#175236;">
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:right;">المحصول</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">الفواتير</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">السحوبات</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">المفوتر (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">المسحوب (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">المتبقي (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">نسبة التسليم</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">القيمة المفوترة (دج)</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">السماد الأكثر طلباً</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${cropTableRows}
-        </tbody>
-      </table>
-
-      <div style="font-size:13px;font-weight:700;color:#175236;margin:10px 0 6px;">2. التقرير الشهري للواردات والتسليمات</div>
-      <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#14221a;background:#ffffff;margin-bottom:14px;">
-        <thead>
-          <tr style="background:#e8f2ec;color:#175236;">
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:right;">الشهر</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">عمليات الوارد</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">إجمالي الوارد (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">إجمالي التسليمات (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">صافي الرصيد الشهري</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">السماد الأبرز وارداً</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${monthlyTableRows}
-        </tbody>
-      </table>
-
-      ${(payload.remainingRows || []).length ? `
-      <div style="font-size:13px;font-weight:700;color:#175236;margin:10px 0 6px;">3. الأرصدة والكميات المتبقية بالمخازن</div>
-      <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#14221a;background:#ffffff;">
-        <thead>
-          <tr style="background:#e8f2ec;color:#175236;">
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:right;">السماد</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">المخزن</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">الوارد (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">المسحوب (${escHtml(cfg.unitLabel)})</th>
-            <th style="border:1px solid #b8c9be;padding:6px 8px;text-align:center;">الرصيد المتبقي (${escHtml(cfg.unitLabel)})</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${(payload.remainingRows || []).map((r) => `
-            <tr style="break-inside:avoid;">
-              <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:right;font-weight:700;">${escHtml(r.name)}</td>
-              <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(r.warehouse || "—")}</td>
-              <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(r.received))}</td>
-              <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;">${escHtml(fmtArea(r.withdrawn))}</td>
-              <td style="border:1px solid #cfd8dc;padding:6px 8px;text-align:center;font-weight:700;color:${Number(r.balance || 0) <= 0 ? "#b91c1c" : "#175236"};">${escHtml(fmtArea(r.balance))}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table>` : ""}
-
-      <div style="display:flex;justify-content:space-between;margin-top:16px;font-size:11px;color:#55635a;">
-        <span>${escHtml(cfg.reportFooter)}</span>
-        <span>توقيع الإدارة / المصلحة المختصة: ..............................</span>
-      </div>
-    </div>
-  `;
+  const isFrench = document.documentElement?.lang?.toLowerCase().startsWith("fr") ?? false;
+  const t = isFrench ? {
+    title: "RAPPORT ANALYTIQUE DE GESTION DES STOCKS D’ENGRAIS",
+    subtitle: "Tableau de bord exécutif · Synthèse des mouvements et des stocks",
+    prepared: "Édité le", filters: "PÉRIMÈTRE DU RAPPORT", year: "Année", warehouse: "Magasin",
+    product: "Engrais", culture: "Culture", region: "Région", all: "Tous",
+    executive: "SYNTHÈSE EXÉCUTIVE", crop: "CONSOMMATION PAR CULTURE",
+    monthly: "ÉVOLUTION MENSUELLE DES ENTRÉES ET LIVRAISONS", stock: "ÉTAT DES STOCKS PAR MAGASIN",
+    cultureName: "Culture", invoices: "Factures", withdrawals: "Retraits", invoiced: "Facturé",
+    delivered: "Livré", remaining: "Solde", rate: "Taux de livraison", value: "Valeur facturée (DA)",
+    leading: "Engrais principal", month: "Mois", receipts: "Entrées", received: "Quantité reçue",
+    withdrawn: "Quantité livrée", net: "Solde net", productName: "Engrais", store: "Magasin",
+    signature: "Visa du responsable", management: "Direction / Service concerné",
+    noData: "Aucune donnée ne correspond aux filtres sélectionnés.",
+    footer: "Document de gestion interne · CCLS ADRAR", unit: cfg.unitLabel,
+    total: "TOTAL", reportNo: "RAPPORT DE PILOTAGE"
+  } : {
+    title: "التقرير التحليلي لتسيير مخزون الأسمدة",
+    subtitle: "لوحة قيادة تنفيذية · ملخص الحركة والأرصدة",
+    prepared: "تاريخ الإعداد", filters: "نطاق التقرير", year: "السنة", warehouse: "المخزن",
+    product: "السماد", culture: "المحصول", region: "المنطقة", all: "الكل",
+    executive: "الملخص التنفيذي", crop: "استهلاك الأسمدة حسب المحصول",
+    monthly: "التطور الشهري للواردات والتسليمات", stock: "حالة الأرصدة حسب المخزن",
+    cultureName: "المحصول", invoices: "الفواتير", withdrawals: "السحوبات", invoiced: "المفوتر",
+    delivered: "المسحوب", remaining: "المتبقي", rate: "نسبة التسليم", value: "القيمة المفوترة (دج)",
+    leading: "السماد الأكثر طلباً", month: "الشهر", receipts: "عمليات الوارد", received: "الكمية الواردة",
+    withdrawn: "الكمية المسحوبة", net: "صافي الحركة", productName: "السماد", store: "المخزن",
+    signature: "تأشيرة المسؤول", management: "الإدارة / المصلحة المختصة",
+    noData: "لا توجد بيانات مطابقة للفلاتر المحددة.",
+    footer: "وثيقة تسيير داخلية · CCLS ADRAR", unit: cfg.unitLabel,
+    total: "الإجمالي", reportNo: "تقرير القيادة"
+  };
+  const f = payload.filters || {};
+  const stamp = new Date();
+  const dateText = stamp.toLocaleString(isFrench ? "fr-FR" : "ar-DZ", {
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+  });
+  const val = (v: unknown) => escHtml(v === undefined || v === null || v === "" ? "—" : v);
+  const num = (v: unknown) => fmtArea(Number(v || 0));
+  const cropRows = payload.cropRows || [];
+  const monthRows = payload.monthlyRows || [];
+  const stockRows = payload.remainingRows || [];
+  const totalInvoiced = cropRows.reduce((a, r) => a + Number(r.invoicedQty || 0), 0);
+  const totalWithdrawn = cropRows.reduce((a, r) => a + Number(r.withdrawnQty || 0), 0);
+  const totalRemaining = cropRows.reduce((a, r) => a + Number(r.remainingQty || 0), 0);
+  const totalReceived = monthRows.reduce((a, r) => a + Number(r.receivedQty || 0), 0);
+  const totalMonthlyWithdrawn = monthRows.reduce((a, r) => a + Number(r.withdrawnQty || 0), 0);
+  const totalStock = stockRows.reduce((a, r) => a + Number(r.balance || 0), 0);
+  const deliveryRate = totalInvoiced > 0 ? totalWithdrawn / totalInvoiced * 100 : 0;
+  const filterRows = [
+    [t.year, f.year || t.all], [t.warehouse, f.warehouse || t.all],
+    [t.product, f.product || t.all], [t.culture, f.culture || t.all], [t.region, f.region || t.all]
+  ];
+  const cards = (payload.cards || []).map(c =>
+    '<article class="metric"><div class="metric-label">' + val(c.label) +
+    '</div><div class="metric-value">' + val(c.value) + '</div></article>'
+  ).join("");
+  const cropTable = cropRows.length ? cropRows.map((r, i) => {
+    const pct = Number(r.invoicedQty || 0) > 0 ? Number(r.withdrawnQty || 0) / Number(r.invoicedQty || 0) * 100 : 0;
+    return '<tr><td class="rank">' + (i + 1) + '</td><td class="name">' + val(r.culture) +
+      '</td><td>' + val(r.invoiceCount) + '</td><td>' + val(r.withdrawalCount ?? 0) +
+      '</td><td>' + num(r.invoicedQty) + '</td><td class="emphasis">' + num(r.withdrawnQty) +
+      '</td><td>' + num(r.remainingQty) + '</td><td>' + num(pct) + '%</td><td>' +
+      (Number(r.invoicedValueDzd || 0) > 0 ? num(r.invoicedValueDzd) : "—") +
+      '</td><td>' + val(r.topProduct) + '</td></tr>';
+  }).join("") : '<tr><td colspan="10" class="empty">' + t.noData + '</td></tr>';
+  const monthlyTable = monthRows.length ? monthRows.map(m => {
+    const net = Number(m.receivedQty || 0) - Number(m.withdrawnQty || 0);
+    return '<tr><td class="name">' + val(m.label) + ' <small>(' + val(m.month) +
+      ')</small></td><td>' + val(m.receiptCount) + '</td><td>' + num(m.receivedQty) +
+      '</td><td>' + num(m.withdrawnQty) + '</td><td class="' + (net < 0 ? "negative" : "positive") +
+      '">' + (net > 0 ? "+" : "") + num(net) + '</td><td>' + val(m.topProduct) + '</td></tr>';
+  }).join("") : '<tr><td colspan="6" class="empty">' + t.noData + '</td></tr>';
+  const stockTable = stockRows.length ? stockRows.map(r =>
+    '<tr><td class="name">' + val(r.name) + '</td><td>' + val(r.warehouse) +
+    '</td><td>' + num(r.received) + '</td><td>' + num(r.withdrawn) +
+    '</td><td class="' + (Number(r.balance || 0) <= 0 ? "negative" : "positive") +
+    '">' + num(r.balance) + '</td></tr>'
+  ).join("") : '<tr><td colspan="5" class="empty">' + t.noData + '</td></tr>';
+  const logo = cfg.printShowLogo
+    ? '<img class="logo" src="f761c70c-5eb3-4726-ab98-708bc5fb8c35.jfif" alt="CCLS ADRAR">'
+    : '<div class="logo-placeholder">CCLS</div>';
+  const filterHtml = filterRows.map(([label, value]) =>
+    '<div class="filter"><b>' + label + '</b><span>' + val(value) + '</span></div>'
+  ).join("");
+  const insights = [
+    [t.invoiced + ' (' + t.unit + ')', num(totalInvoiced)],
+    [t.delivered + ' (' + t.unit + ')', num(totalWithdrawn)],
+    [t.remaining + ' (' + t.unit + ')', num(totalRemaining)],
+    [t.received + ' (' + t.unit + ')', num(totalReceived)],
+    [t.withdrawn + ' (' + t.unit + ')', num(totalMonthlyWithdrawn)],
+    [t.rate, num(deliveryRate) + '%']
+  ].map(x => '<div class="insight"><b>' + x[0] + '</b><strong>' + x[1] + '</strong></div>').join("");
+  return '<style>' +
+    '#analyticsPrintReport,#pdfAnalyticsHost{direction:rtl;color:#17251d;font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif}' +
+    '.report-sheet{background:#fff;color:#17251d;padding:12mm 13mm 13mm;max-width:297mm;margin:0 auto;font-size:9pt;line-height:1.5}' +
+    '.report-top{display:grid;grid-template-columns:62px 1fr 62px;align-items:center;gap:12px;border-bottom:4px solid #175236;padding-bottom:11px}' +
+    '.logo{width:56px;height:56px;object-fit:contain}.logo-placeholder{width:56px;height:56px;border:1px solid #d5ded7;border-radius:8px;display:grid;place-items:center;color:#175236;font-weight:800}' +
+    '.org{font-size:9pt;font-weight:800;color:#175236}.report-title{font-size:17pt;font-weight:800;line-height:1.3;margin:4px 0}.report-subtitle{font-size:8pt;color:#607066}' +
+    '.report-meta{display:flex;justify-content:space-between;gap:12px;margin:9px 0 12px;color:#526258;font-size:8pt}' +
+    '.section-title{font-size:11pt;font-weight:800;color:#175236;margin:15px 0 7px;padding-bottom:5px;border-bottom:1px solid #d8e2da;break-after:avoid}' +
+    '.section-no{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:5px;background:#e8f2ec;color:#175236;font-size:8pt;margin-left:6px}' +
+    '.filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:11px}.filter{border:1px solid #dce5de;border-radius:6px;padding:5px 7px;background:#fafcfb}.filter b{display:block;color:#65746a;font-size:7pt}.filter span{font-size:8.5pt;font-weight:700}' +
+    '.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0 10px}.metric{border:1px solid #d4e0d7;border-top:3px solid #175236;border-radius:7px;padding:8px 10px;background:#f8fbf9;break-inside:avoid}.metric-label{font-size:7.5pt;color:#65746a}.metric-value{font-size:14pt;font-weight:800;color:#175236;margin-top:3px;overflow-wrap:anywhere}' +
+    '.insight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}.insight{border:1px solid #dce5de;border-radius:6px;padding:7px 9px}.insight b{display:block;font-size:7.5pt;color:#66756b}.insight strong{font-size:11pt;color:#1c3829}' +
+    'table{width:100%;border-collapse:collapse;font-size:7.8pt;margin:5px 0 11px;table-layout:auto}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th{background:#e8f2ec;color:#174a32;font-weight:800;border:1px solid #c6d5ca;padding:6px 5px;text-align:center}td{border:1px solid #d8e0da;padding:5px;text-align:center;vertical-align:middle}td.name{text-align:right;font-weight:700}td.rank{color:#718076;width:22px}td.emphasis{font-weight:800;color:#175236}td.positive{font-weight:800;color:#175236}td.negative{font-weight:800;color:#b42318}.empty{padding:13px;color:#6b776f;text-align:center}' +
+    '.report-sign{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:23px;break-inside:avoid}.sign-box{border-top:1px solid #aebbb2;padding-top:7px;text-align:center;color:#56645b;font-size:8pt}.report-footer{border-top:1px solid #dce5de;margin-top:15px;padding-top:7px;display:flex;justify-content:space-between;color:#6a776e;font-size:7pt}' +
+    '@page{size:A4 landscape;margin:8mm 9mm 12mm;@bottom-right{content:"' + (isFrench ? "Page " : "صفحة ") + '" counter(page) " / " counter(pages);font-size:8pt;color:#65746a}@bottom-left{content:"CCLS ADRAR";font-size:8pt;color:#65746a}}' +
+    '@media print{.report-sheet{max-width:none;margin:0;padding:0}.section-title{break-after:avoid}.metrics,.filters,.insight-grid{break-inside:avoid}}' +
+    '</style><div class="report-sheet" dir="' + (isFrench ? "ltr" : "rtl") + '">' +
+    '<header class="report-top">' + logo + '<div style="text-align:center"><div class="org">' + val(cfg.orgName) +
+    '</div><div class="report-title">' + t.title + '</div><div class="report-subtitle">' + t.subtitle +
+    '</div></div>' + logo + '</header>' +
+    '<div class="report-meta"><span>' + t.reportNo + ' · ' + val(f.year || t.all) +
+    '</span><span>' + t.prepared + ': ' + val(dateText) + '</span></div>' +
+    '<div class="section-title"><span class="section-no">01</span>' + t.filters + '</div><div class="filters">' + filterHtml + '</div>' +
+    '<div class="section-title"><span class="section-no">02</span>' + t.executive + '</div>' +
+    '<div class="metrics">' + (cards || (
+      '<article class="metric"><div class="metric-label">' + t.invoiced + '</div><div class="metric-value">' + num(totalInvoiced) + '</div></article>' +
+      '<article class="metric"><div class="metric-label">' + t.delivered + '</div><div class="metric-value">' + num(totalWithdrawn) + '</div></article>' +
+      '<article class="metric"><div class="metric-label">' + t.remaining + '</div><div class="metric-value">' + num(totalRemaining) + '</div></article>' +
+      '<article class="metric"><div class="metric-label">' + t.rate + '</div><div class="metric-value">' + num(deliveryRate) + '%</div></article>'
+    )) + '</div><div class="insight-grid">' + insights + '</div>' +
+    '<div class="section-title"><span class="section-no">03</span>' + t.crop + '</div>' +
+    '<table><thead><tr><th>#</th><th>' + t.cultureName + '</th><th>' + t.invoices + '</th><th>' + t.withdrawals +
+    '</th><th>' + t.invoiced + ' (' + t.unit + ')</th><th>' + t.delivered + ' (' + t.unit + ')</th><th>' +
+    t.remaining + ' (' + t.unit + ')</th><th>' + t.rate + '</th><th>' + t.value + '</th><th>' + t.leading +
+    '</th></tr></thead><tbody>' + cropTable + '</tbody></table>' +
+    '<div class="section-title"><span class="section-no">04</span>' + t.monthly + '</div>' +
+    '<table><thead><tr><th>' + t.month + '</th><th>' + t.receipts + '</th><th>' + t.received + ' (' + t.unit +
+    ')</th><th>' + t.withdrawn + ' (' + t.unit + ')</th><th>' + t.net + ' (' + t.unit + ')</th><th>' +
+    t.leading + '</th></tr></thead><tbody>' + monthlyTable + '</tbody></table>' +
+    (stockRows.length ? '<div class="section-title"><span class="section-no">05</span>' + t.stock + '</div>' +
+      '<table><thead><tr><th>' + t.productName + '</th><th>' + t.store + '</th><th>' + t.received + ' (' + t.unit +
+      ')</th><th>' + t.withdrawn + ' (' + t.unit + ')</th><th>' + t.remaining + ' (' + t.unit +
+      ')</th></tr></thead><tbody>' + stockTable + '</tbody></table>' +
+      '<div class="insight-grid"><div class="insight"><b>' + t.remaining + ' · ' + t.unit + '</b><strong>' +
+      num(totalStock) + '</strong></div></div>' : '') +
+    '<div class="report-sign"><div class="sign-box">' + t.signature + '<br><br>....................................</div>' +
+    '<div class="sign-box">' + t.management + '<br><br>....................................</div></div>' +
+    '<footer class="report-footer"><span>' + val(cfg.reportFooter) + '</span><span>' + t.footer + '</span></footer></div>';
 }
-
 async function exportAnalyticsPdf(payload: AnalyticsReportPayload): Promise<void> {
   const host = document.createElement("div");
   host.id = "pdfAnalyticsHost";
