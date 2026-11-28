@@ -1528,7 +1528,63 @@ function formatUserDate(value, options = {}) {
   }
   return formatted;
 }
+
 window.formatUserDate = formatUserDate;
+
+let CCLS_MAINTENANCE = { enabled: false, message: "", updated_at: null };
+function ensureMaintenanceBanner() {
+  if (typeof document === "undefined" || !document.body) return null;
+  let el = document.getElementById("cclsMaintenanceBanner");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "cclsMaintenanceBanner";
+    el.setAttribute("role", "status");
+    el.style.cssText = "display:none;position:sticky;top:0;z-index:99999;padding:12px 16px;background:#fff3cd;color:#664d03;border-bottom:2px solid #ffda6a;text-align:center;font-weight:700";
+    document.body.insertBefore(el, document.body.firstChild);
+  }
+  return el;
+}
+function renderMaintenanceBanner() {
+  const el = ensureMaintenanceBanner();
+  if (!el) return;
+  el.style.display = CCLS_MAINTENANCE.enabled ? "block" : "none";
+  el.textContent = CCLS_MAINTENANCE.enabled
+    ? "وضع الصيانة مفعّل — القراءة متاحة والتعديلات متوقفة. " + (CCLS_MAINTENANCE.message || "نعتذر عن الإزعاج.")
+    : "";
+  if (document.documentElement) document.documentElement.setAttribute("data-maintenance", CCLS_MAINTENANCE.enabled ? "on" : "off");
+}
+async function refreshMaintenanceMode() {
+  if (typeof sb === "undefined" || !sb) return CCLS_MAINTENANCE;
+  try {
+    const { data, error } = await sb.from("ccls_maintenance_state").select("enabled,message,updated_at").eq("id", 1).maybeSingle();
+    if (error) {
+      CCLS_MAINTENANCE = { enabled: false, message: "", updated_at: null, unavailable: true };
+    } else {
+      CCLS_MAINTENANCE = { enabled: data?.enabled === true, message: String(data?.message || ""), updated_at: data?.updated_at || null };
+    }
+  } catch (_) {
+    CCLS_MAINTENANCE = { enabled: false, message: "", updated_at: null, unavailable: true };
+  }
+  renderMaintenanceBanner();
+  const status = typeof document !== "undefined" ? document.getElementById("maintenanceStatus") : null;
+  const btn = typeof document !== "undefined" ? document.getElementById("maintenanceToggleBtn") : null;
+  const msg = typeof document !== "undefined" ? document.getElementById("maintenanceMessage") : null;
+  const isAdmin = !!ME && (String(ME.role || "").toLowerCase() === "admin" || (typeof ADMIN_ROLES !== "undefined" && ADMIN_ROLES.has(ME.role)));
+  const panel = typeof document !== "undefined" ? document.getElementById("maintenanceAdminPanel") : null;
+  if (panel) panel.hidden = !isAdmin;
+  if (status) status.textContent = CCLS_MAINTENANCE.unavailable
+    ? "ميزة الصيانة غير جاهزة: نفّذ ملف supabase-maintenance-preferences.sql أولاً."
+    : CCLS_MAINTENANCE.enabled ? "الصيانة مفعّلة — جميع عمليات الكتابة محظورة على مستوى قاعدة البيانات." : "النظام يعمل بصورة طبيعية.";
+  if (msg && !msg.value) msg.value = CCLS_MAINTENANCE.message || "التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط.";
+  if (btn) {
+    btn.disabled = !isAdmin || !!CCLS_MAINTENANCE.unavailable;
+    btn.textContent = CCLS_MAINTENANCE.enabled ? "إيقاف وضع الصيانة" : "تفعيل وضع الصيانة";
+    btn.className = CCLS_MAINTENANCE.enabled ? "p" : "f";
+  }
+  return CCLS_MAINTENANCE;
+}
+window.refreshMaintenanceMode = refreshMaintenanceMode;
+
 function applyTheme(mode) {
   const m = mode === "light" || mode === "dark" ? mode : "auto";
   saveAppSettings({ theme: m });
@@ -2076,7 +2132,7 @@ const ACCOUNT_HTML = `<section id="account" hidden>
     <div class="cfg-pane" data-cfg-pane="backup" hidden>
       <h3>النسخ الاحتياطي، الاستعادة، وحالة النظام</h3>
       <div class="cards" id="cfgSysCards" style="margin-bottom:14px"></div>
-      <section class="card" style="margin-bottom:14px;padding:14px"><h3>وضع الصيانة العام (قراءة فقط)</h3>
+      <section class="card" id="maintenanceAdminPanel" style="margin-bottom:14px;padding:14px"><h3>وضع الصيانة العام (قراءة فقط)</h3>
         <p id="maintenanceStatus" class="info">جارٍ التحقق من حالة الصيانة...</p>
         <label>رسالة الصيانة للمستخدمين<textarea id="maintenanceMessage" rows="2" maxlength="500" placeholder="التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط."></textarea></label>
         <button type="button" class="f" id="maintenanceToggleBtn">تحميل حالة الصيانة</button>
@@ -2211,6 +2267,32 @@ function startApp({ page, tabs, ready }) {
       p.hidden = p.dataset.cfgPane !== target;
     });
     if (target === "backup") refreshSystemDiagCards();
+  };
+
+
+  const maintenanceToggle = $("#maintenanceToggleBtn");
+  if (maintenanceToggle) maintenanceToggle.onclick = async () => {
+    if (!ME || !(String(ME.role || "").toLowerCase() === "admin" || ADMIN_ROLES.has(ME.role))) return toast("هذه العملية متاحة للمدير فقط", 1);
+    const nextEnabled = !CCLS_MAINTENANCE.enabled;
+    const message = ($("#maintenanceMessage")?.value || "").trim().slice(0, 500);
+    if (nextEnabled) {
+      const ok = await confirmAction({ title: "تفعيل وضع الصيانة", message: "سيتم منع جميع عمليات الإضافة والتعديل والحذف على مستوى قاعدة البيانات مع إبقاء القراءة متاحة. هل تريد المتابعة؟", confirmLabel: "تفعيل الصيانة", danger: true });
+      if (!ok) return;
+    } else {
+      const ok = await confirmAction({ title: "إيقاف وضع الصيانة", message: "سيُسمح للمستخدمين بإجراء التعديلات مجدداً. تأكد من انتهاء أعمال SQL والتحقق من سلامة البيانات.", confirmLabel: "إيقاف الصيانة" });
+      if (!ok) return;
+    }
+    maintenanceToggle.disabled = true;
+    try {
+      const { data, error } = await sb.rpc("set_ccls_maintenance", { p_enabled: nextEnabled, p_message: message || "التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط." });
+      if (error) throw error;
+      await refreshMaintenanceMode();
+      toast(nextEnabled ? "تم تفعيل وضع الصيانة" : "تم إيقاف وضع الصيانة");
+    } catch (err) {
+      toast("تعذر تغيير وضع الصيانة: " + (err?.message || "خطأ غير معروف"), 1);
+    } finally {
+      maintenanceToggle.disabled = false;
+    }
   };
 
   function refreshSystemDiagCards() {
