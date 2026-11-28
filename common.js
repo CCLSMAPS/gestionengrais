@@ -107,10 +107,10 @@ function saveAppSettings(patch) {
       PERSONAL_PREF_KEYS.forEach(key => delete stored[key]);
       localStorage.setItem(USER_PREFS_PREFIX + APP_PREF_USER_ID, JSON.stringify(personal));
       if (typeof sb !== "undefined" && sb && ME?.id) {
-        window.cclsPreferenceSync = sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => {
-          if (error) throw error;
-          return true;
-        });
+        window.cclsPreferenceSync = sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => ({
+          ok: !error,
+          error: error?.message || ""
+        })).catch(error => ({ ok: false, error: error?.message || "تعذر الاتصال بقاعدة البيانات" }));
       }
     }
     localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(stored));
@@ -2416,7 +2416,8 @@ function startApp({ page, tabs, ready }) {
     });
     window.dispatchEvent(new CustomEvent("ccls:theme-change", { detail: $("#cfgTheme").value }));
     try {
-      if (window.cclsPreferenceSync) await window.cclsPreferenceSync;
+      const syncResult = window.cclsPreferenceSync ? await window.cclsPreferenceSync : { ok: true };
+      if (syncResult?.ok === false) throw new Error(syncResult.error || "فشلت المزامنة");
       toast("تم حفظ تفضيلاتك الشخصية ومزامنتها مع حسابك");
     } catch (_) {
       toast("حُفظت التفضيلات على هذا الجهاز، لكن تعذّرت مزامنتها مع الحساب. تحقق من اتصال قاعدة البيانات.", 1);
