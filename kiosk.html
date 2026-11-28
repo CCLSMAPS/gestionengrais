@@ -173,7 +173,7 @@ async function refreshKiosk() {
     if (resp.ok) {
       const json = await resp.json().catch(() => ({}));
       const serverData = json?.data;
-      const serverHasData = (serverData?.tickets?.length || 0) > 0 || (serverData?.stock?.length || 0) > 0;
+      const serverHasData = (serverData?.tickets?.length || 0) > 0 || (serverData?.stock?.length || 0) > 0 || (serverData?.products?.length || 0) > 0;
       if (serverHasData) {
         renderKiosk(serverData, json.source === "live_db" ? "اتصال مباشر بقاعدة البيانات" : "مزامنة مباشرة");
         return;
