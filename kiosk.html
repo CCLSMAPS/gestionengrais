@@ -35,6 +35,8 @@
     <div id="kioskLoadingGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px"></div>
   </section>
 
+  <section><h2 style="font-size:1.2rem">الأسمدة المتوفرة وأسعارها</h2><div id="kioskProducts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px"></div></section>
+
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px;align-items:start">
     <section>
       <h2 style="font-size:1.1rem">الأدوار القادمة في الانتظار</h2>
@@ -126,6 +128,19 @@ function renderKiosk(data, sourceLabel) {
           <span style="font-size:.86rem;color:var(--mu);font-weight:600">${esc(t.warehouse_name || "—")}</span>
         </div>`).join("")
     : `<p class="empty-state">لا توجد أدوار منتظرة حالياً.</p>`;
+
+  const products = Array.isArray(snap.products) ? snap.products : [];
+  $("#kioskProducts").innerHTML = products.length ? products.map(p => {
+    const factor = p.sale_basis === "bulk_qtx" ? 1 : Math.max(0, Number(p.package_size || 0));
+    const unit = p.sale_basis === "liter" ? "لتر" : p.sale_basis === "kg" ? "كغ" : "قنطار";
+    const pack = p.sale_basis === "bulk_qtx" ? "بالقنطار" : (esc(p.package_label || "العبوة") + " · " + n(factor) + " " + unit);
+    return `<article style="border:1px solid var(--bd);border-radius:12px;padding:14px;background:var(--sf2);display:grid;grid-template-columns:1fr;gap:8px">
+      <strong style="font-size:1.2rem">${esc(p.name)}</strong><div style="color:var(--mu)">${pack}</div>
+      <div>السعر المدعّم للوحدة: <b>${n(p.subsidized_unit_price)} دج / ${unit}</b></div>
+      <div>السعر المدعّم للعبوة: <b>${n(Number(p.subsidized_unit_price)*factor)} دج</b></div>
+      <div>السعر TTC للوحدة: <b>${n(p.ttc_unit_price)} دج / ${unit}</b></div>
+      <div>السعر TTC للعبوة: <b>${n(Number(p.ttc_unit_price)*factor)} دج</b></div></article>`;
+  }).join("") : '<p class="empty-state">لا توجد منتجات مهيأة للعرض حالياً.</p>';
 
   const stock = Array.isArray(snap.stock) ? snap.stock : [];
   $("#kioskStockTbl").innerHTML = stock.length
