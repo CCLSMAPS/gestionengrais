@@ -2399,6 +2399,9 @@ function startApp({ page, tabs, ready }) {
       : { profile: "الحساب والأمان", org: "المؤسسة والطباعة", inventory: "المخزون والتنبيهات", features: "المواعيد والإشعارات", appearance: "المظهر والعرض", backup: "النسخ الاحتياطي والنظام" };
     $("#cfgTabs").querySelectorAll("[data-cfg-tab]").forEach(btn => { btn.textContent = cfgLabels[btn.dataset.cfgTab] || btn.textContent; });
     const appearanceLabels = {
+      cfgTheme: french ? "Mode d'affichage" : "وضع العرض",
+      cfgPalette: french ? "Palette de couleurs" : "السمة اللونية",
+      cfgDensity: french ? "Densité des tableaux et interfaces" : "كثافة الجداول والواجهات",
       cfgNumLocale: french ? "Format régional des nombres" : "تنسيق المنطقة للأرقام",
       cfgLanguage: french ? "Langue de l'interface" : "لغة الواجهة",
       cfgFontScale: french ? "Taille du texte" : "حجم الخط",
@@ -2411,8 +2414,8 @@ function startApp({ page, tabs, ready }) {
       if (el?.closest("label")?.firstChild) el.closest("label").firstChild.textContent = label + " ";
     });
     const optionLabels = french
-      ? { cfgFontScale: ["Normal", "Grand", "Très grand"], cfgDigitStyle: ["Occidentaux 123", "Arabo-indiens ١٢٣"], cfgCalendarType: ["Grégorien", "Hégirien (Oumm al-Qura)", "Les deux"], cfgDateFormat: ["JJ/MM/AAAA", "JJ-MM-AAAA", "AAAA-MM-JJ (ISO)"], cfgNumLocale: ["Français (1 250,5)", "Arabe - Algérie"] }
-      : { cfgFontScale: ["عادي", "كبير", "كبير جداً"], cfgDigitStyle: ["غربية 123", "هندية ١٢٣"], cfgCalendarType: ["ميلادي", "هجري أم القرى", "ميلادي وهجري"], cfgDateFormat: ["يوم/شهر/سنة", "يوم-شهر-سنة", "سنة-شهر-يوم (ISO)"], cfgNumLocale: ["فرنسي (1 250,5)", "عربي الجزائر"] };
+      ? { cfgTheme: ["Automatique (selon l'appareil)", "Clair", "Sombre"], cfgPalette: ["Vert agricole", "Bleu officiel", "Gris doux"], cfgDensity: ["Confortable (standard)", "Compact"], cfgFontScale: ["Normal", "Grand", "Très grand"], cfgDigitStyle: ["Occidentaux 123", "Arabo-indiens ١٢٣"], cfgCalendarType: ["Grégorien", "Hégirien (Oumm al-Qura)", "Les deux"], cfgDateFormat: ["JJ/MM/AAAA", "JJ-MM-AAAA", "AAAA-MM-JJ (ISO)"], cfgNumLocale: ["Français (1 250,5)", "Arabe - Algérie"] }
+      : { cfgTheme: ["تلقائي (حسب إعدادات الجهاز)", "الوضع الفاتح", "الوضع الداكن"], cfgPalette: ["أخضر زراعي", "أزرق رسمي", "رمادي هادئ"], cfgDensity: ["مريح (قياسي)", "مضغوط (لعرض بيانات أكثر)"], cfgFontScale: ["عادي", "كبير", "كبير جداً"], cfgDigitStyle: ["غربية 123", "هندية ١٢٣"], cfgCalendarType: ["ميلادي", "هجري أم القرى", "ميلادي وهجري"], cfgDateFormat: ["يوم/شهر/سنة", "يوم-شهر-سنة", "سنة-شهر-يوم (ISO)"], cfgNumLocale: ["فرنسي (1 250,5)", "عربي الجزائر"] };
     Object.entries(optionLabels).forEach(([id, labels]) => {
       const el = $("#" + id);
       if (el) [...el.options].forEach((option, index) => { if (labels[index]) option.textContent = labels[index]; });
