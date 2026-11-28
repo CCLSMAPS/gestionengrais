@@ -1522,14 +1522,14 @@ const n = v => {
 function formatUserDate(value, options = {}) {
   if (!value) return "—";
   const raw = String(value);
-  const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
   if (Number.isNaN(date.getTime())) return raw;
   const s = getAppSettings();
   const locale = s.language === "fr" ? "fr-FR" : "ar-DZ";
   const numberingSystem = s.digitStyle === "arabic" ? "arab" : "latn";
   if (options.includeTime) return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", numberingSystem }).format(date);
   const digits = value => numberingSystem === "arab"
-    ? String(value).replace(/\\d/g, d => "٠١٢٣٤٥٦٧٨٩"[Number(d)])
+    ? String(value).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[Number(d)])
     : String(value);
   const day = String(date.getDate()).padStart(2, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
