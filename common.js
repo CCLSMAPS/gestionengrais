@@ -127,6 +127,10 @@ function resetAppSettings() {
     localStorage.setItem(THEME_KEY, "auto");
   } catch (_) {}
   const fresh = getAppSettings();
+  if (APP_PREF_USER_ID && typeof sb !== "undefined" && sb) {
+    const personal = Object.fromEntries(PERSONAL_PREF_KEYS.map(key => [key, fresh[key]]));
+    sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => { if (error) console.warn("Default preferences sync failed:", error.message); });
+  }
   applyVisualSettings(fresh);
   window.dispatchEvent(new CustomEvent("ccls:settings-change", { detail: fresh }));
   window.dispatchEvent(new CustomEvent("ccls:threshold-change", { detail: fresh.threshold }));
@@ -1566,6 +1570,7 @@ async function refreshMaintenanceMode() {
     CCLS_MAINTENANCE = { enabled: false, message: "", updated_at: null, unavailable: true };
   }
   renderMaintenanceBanner();
+  if (typeof window !== "undefined" && typeof window.setInterval === "function" && !window.__cclsMaintenancePoll) window.__cclsMaintenancePoll = window.setInterval(() => { if (document.visibilityState !== "hidden") refreshMaintenanceMode(); }, 45000);
   const status = typeof document !== "undefined" ? document.getElementById("maintenanceStatus") : null;
   const btn = typeof document !== "undefined" ? document.getElementById("maintenanceToggleBtn") : null;
   const msg = typeof document !== "undefined" ? document.getElementById("maintenanceMessage") : null;
