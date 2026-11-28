@@ -2142,6 +2142,9 @@ const ACCOUNT_HTML = `<section id="account" hidden>
         <label>السمة اللونية
           <select name="palette" id="cfgPalette"><option value="agricultural">أخضر زراعي</option><option value="official">أزرق رسمي</option><option value="calm">رمادي هادئ</option></select>
         </label>
+        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+          <button type="button" class="f" id="cfgPaletteCancel">إلغاء المعاينة واستعادة المحفوظ</button>
+        </div>
         <label>كثافة الجداول والواجهات
           <select name="density" id="cfgDensity">
             <option value="comfortable">مريح (قياسي)</option>
@@ -2449,6 +2452,12 @@ function startApp({ page, tabs, ready }) {
   $("#cfgPalette").onfocus = () => { paletteBeforePreview = originalPalette(); };
   $("#cfgPalette").onchange = e => {
     document.documentElement.setAttribute("data-palette", e.target.value);
+  };
+  $("#cfgPaletteCancel").onclick = () => {
+    const saved = originalPalette();
+    $("#cfgPalette").value = saved;
+    document.documentElement.setAttribute("data-palette", saved);
+    toast("تم إلغاء المعاينة واستعادة السمة المحفوظة");
   };
   $("#cfgTheme").onchange = e => {
     const m = e.target.value === "light" || e.target.value === "dark" ? e.target.value : "auto";
