@@ -798,7 +798,15 @@ app.post("/api/public/kiosk-sync", async (req, res) => {
 app.get("/api/public/kiosk", async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (latestKioskSnapshot) {
-    return res.json({ ok: true, source: "live_sync", data: latestKioskSnapshot });
+    let products = [];
+    if (SUPABASE_SERVICE_ROLE_KEY) {
+      try {
+        const headers = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` };
+        const pRes = await fetch(`${SUPABASE_URL}/rest/v1/products?select=name,image_url,sale_basis,package_label,package_size,subsidized_unit_price,ttc_unit_price,kiosk_visible&kiosk_visible=eq.true&order=name.asc&limit=100`, { headers });
+        if (pRes.ok) products = await pRes.json();
+      } catch (_) {}
+    }
+    return res.json({ ok: true, source: "live_sync", data: { ...latestKioskSnapshot, products } });
   }
   if (SUPABASE_SERVICE_ROLE_KEY) {
     try {
