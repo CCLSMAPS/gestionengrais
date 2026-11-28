@@ -149,6 +149,7 @@
       <select name="sale_basis"><option value="bulk_qtx">سائب بالقنطار</option><option value="kg">معبأ بالكيلوغرام</option><option value="liter">سائل باللتر</option></select>
     </label>
     <label>نوع العبوة<input name="package_label" placeholder="كيس، قارورة، عبوة..."></label>
+    <label>رابط صورة الغلاف (HTTPS)<input name="image_url" type="url" placeholder="https://..."></label>
     <label>وزن/حجم العبوة<input name="package_size" type="number" min="0" step="any" placeholder="مثال: 5"></label>
     <label>وحدة العبوة<select name="package_unit"><option value="kg">كغ</option><option value="liter">لتر</option><option value="none">بدون</option></select></label>
     <label>السعر المدعّم للوحدة الأساسية (دج)<input name="subsidized_unit_price" type="number" min="0" step="any"></label>
@@ -1172,6 +1173,7 @@ $("#fpr").onsubmit = async e => {
     default_unit: du,
     sale_basis: f.sale_basis || "bulk_qtx",
     package_label: String(f.package_label || "").trim().slice(0,60),
+    image_url: String(f.image_url || "").trim().slice(0,500),
     package_size: Number(f.package_size || 0),
     package_unit: f.package_unit || "none",
     subsidized_unit_price: Number(f.subsidized_unit_price || 0),
@@ -1182,7 +1184,7 @@ $("#fpr").onsubmit = async e => {
   let usedFallback = false;
   if (res.error && isMissingProductMetaColumnError(res.error)) {
     usedFallback = true;
-    const { bag_weight_kg, default_unit, sale_basis, package_label, package_size, package_unit, subsidized_unit_price, ttc_unit_price, kiosk_visible, ...withLoss } = payload;
+    const { bag_weight_kg, default_unit, sale_basis, package_label, image_url, package_size, package_unit, subsidized_unit_price, ttc_unit_price, kiosk_visible, ...withLoss } = payload;
     res = await sb.from("products").insert(withLoss).select().single();
     if (res.error && isMissingProductMetaColumnError(res.error)) {
       const { normal_loss_pct, ...coreOnly } = withLoss;
@@ -1198,7 +1200,7 @@ $("#fpr").onsubmit = async e => {
     const key = "ccls_product_commercial_meta_v1";
     const map = JSON.parse(localStorage.getItem(key) || "{}");
     map[String(res.data?.id || payload.name)] = {
-      sale_basis: payload.sale_basis, package_label: payload.package_label,
+      sale_basis: payload.sale_basis, package_label: payload.package_label, image_url: payload.image_url,
       package_size: payload.package_size, package_unit: payload.package_unit,
       subsidized_unit_price: payload.subsidized_unit_price,
       ttc_unit_price: payload.ttc_unit_price, kiosk_visible: payload.kiosk_visible
