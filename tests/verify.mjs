@@ -213,6 +213,34 @@ assert.equal(commonSandbox.getAppSettings().expiryAlertDays, 45);
 commonSandbox.resetAppSettings();
 assert.equal(commonSandbox.getAppSettings().threshold, 5);
 
+// 8a. Validate independent user preferences, locale controls, and date formatting
+assert.match(commonSrc, /USER_PREFS_PREFIX/);
+assert.match(commonSrc, /formatUserDate/);
+assert.match(commonSrc, /data-font-scale/);
+vm.runInContext('APP_PREF_USER_ID = "user-a"', commonSandbox);
+commonSandbox.saveAppSettings({ language: "fr", fontScale: "xlarge", digitStyle: "arabic", calendarType: "both", dateFormat: "YYYY-MM-DD" });
+assert.equal(commonSandbox.getAppSettings().language, "fr");
+assert.equal(commonSandbox.getAppSettings().fontScale, "xlarge");
+assert.equal(commonSandbox.getAppSettings().digitStyle, "arabic");
+assert.match(commonSandbox.formatUserDate("2026-11-28"), /\\//);
+vm.runInContext('APP_PREF_USER_ID = "user-b"', commonSandbox);
+assert.equal(commonSandbox.getAppSettings().language, "ar");
+assert.equal(commonSandbox.getAppSettings().fontScale, "normal");
+assert.equal(commonSandbox.getAppSettings().digitStyle, "western");
+vm.runInContext('APP_PREF_USER_ID = "user-a"', commonSandbox);
+assert.equal(commonSandbox.getAppSettings().language, "fr");
+
+// 8b. Database migration includes database-side write blocking and per-user RLS
+const maintenanceSql = fs.readFileSync(path.join(ROOT, "supabase-maintenance-preferences.sql"), "utf8");
+assert.match(maintenanceSql, /create table if not exists public\\.user_preferences/);
+assert.match(maintenanceSql, /auth\\.uid\\(\\) = user_id/);
+assert.match(maintenanceSql, /set_ccls_maintenance/);
+assert.match(maintenanceSql, /block_ccls_writes_during_maintenance/);
+assert.match(maintenanceSql, /before insert or update or delete/);
+assert.match(maintenanceSql, /CCLS_MAINTENANCE_MODE/);
+assert.match(commonSrc, /refreshMaintenanceMode/);
+assert.match(commonSrc, /maintenanceToggleBtn/);
+
 // 9. Validate Bon de sortie QR generation, scan parsing, A4/half-page/2-up formats, and gate verification
 const bonsHtml = fs.readFileSync(path.join(ROOT, "bons.html"), "utf8");
 assert.match(bonsHtml, /bonFormatSelect/);
