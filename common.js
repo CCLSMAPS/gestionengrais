@@ -107,7 +107,10 @@ function saveAppSettings(patch) {
       PERSONAL_PREF_KEYS.forEach(key => delete stored[key]);
       localStorage.setItem(USER_PREFS_PREFIX + APP_PREF_USER_ID, JSON.stringify(personal));
       if (typeof sb !== "undefined" && sb && ME?.id) {
-        sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => { if (error) console.warn("User preferences sync failed:", error.message); });
+        window.cclsPreferenceSync = sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => {
+          if (error) throw error;
+          return true;
+        });
       }
     }
     localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(stored));
@@ -1527,7 +1530,9 @@ function formatUserDate(value, options = {}) {
   if (!options.includeTime && s.dateFormat === "YYYY-MM-DD") formatted = [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
   if (!options.includeTime && s.dateFormat === "DD-MM-YYYY") formatted = [String(date.getDate()).padStart(2,"0"), String(date.getMonth()+1).padStart(2,"0"), date.getFullYear()].join("-");
   if (s.calendarType !== "gregorian") {
-    const hijri = new Intl.DateTimeFormat(locale, { ...opts, calendar: "islamic-umalqura", numberingSystem }).format(date);
+    let hijri = "";
+    try { hijri = new Intl.DateTimeFormat(locale, { ...opts, calendar: "islamic-umalqura", numberingSystem }).format(date); }
+    catch (_) { return formatted + (s.language === "fr" ? " (calendrier hégirien indisponible)" : " (التقويم الهجري غير مدعوم على هذا الجهاز)"); }
     return s.calendarType === "hijri" ? hijri : formatted + " / " + hijri;
   }
   return formatted;
@@ -2410,7 +2415,12 @@ function startApp({ page, tabs, ready }) {
       soundFeedback: $("#cfgSound").checked
     });
     window.dispatchEvent(new CustomEvent("ccls:theme-change", { detail: $("#cfgTheme").value }));
-    toast("تم حفظ تفضيلات المظهر والعرض");
+    try {
+      if (window.cclsPreferenceSync) await window.cclsPreferenceSync;
+      toast("تم حفظ تفضيلاتك الشخصية ومزامنتها مع حسابك");
+    } catch (_) {
+      toast("حُفظت التفضيلات على هذا الجهاز، لكن تعذّرت مزامنتها مع الحساب. تحقق من اتصال قاعدة البيانات.", 1);
+    }
   };
 
   $("#fOrg").onsubmit = async e => {
