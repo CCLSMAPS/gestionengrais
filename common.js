@@ -132,7 +132,7 @@ function resetAppSettings() {
   const fresh = getAppSettings();
   if (APP_PREF_USER_ID && typeof sb !== "undefined" && sb) {
     const personal = Object.fromEntries(PERSONAL_PREF_KEYS.map(key => [key, fresh[key]]));
-    sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => { if (error) console.warn("Default preferences sync failed:", error.message); });
+    window.cclsPreferenceSync = sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => ({ ok: !error, error: error?.message || "" })).catch(error => ({ ok: false, error: error?.message || "تعذر الاتصال بقاعدة البيانات" }));
   }
   applyVisualSettings(fresh);
   window.dispatchEvent(new CustomEvent("ccls:settings-change", { detail: fresh }));
