@@ -432,7 +432,7 @@ function fmtDate(d) {
 function fmtDateTime(iso) {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString("fr-FR", {
+    return window.formatUserDate ? window.formatUserDate(iso, { includeTime: true }) : new Date(iso).toLocaleString("fr-FR", {
       year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
     });
   } catch (_) {
