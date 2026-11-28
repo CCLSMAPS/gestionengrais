@@ -1771,6 +1771,21 @@ const PAGES = [
   ["crops.html", "5. إحصائيات الزراعات", ["index.html", "warehouse.html", "crops.html"]],
   ["users.html", "6. المستخدمون", ["users.html"]]
 ];
+const COMMON_FRENCH_LABELS = {
+  "لوحة التحكم": "Tableau de bord",
+  "1. استقبال الملفات": "1. Réception des dossiers",
+  "2. الفواتير والوارد": "2. Factures et réceptions",
+  "3. أذون الخروج": "3. Bons de sortie",
+  "بوابة الأمن (QR)": "Portail de sécurité (QR)",
+  "بوابة أعوان الأمن (QR)": "Portail des agents de sécurité (QR)",
+  "4. تسيير المخزن": "4. Gestion du stock",
+  "5. إحصائيات الزراعات": "5. Statistiques des cultures",
+  "6. المستخدمون": "6. Utilisateurs",
+  "6. المستخدمون والصلاحيات": "6. Utilisateurs et autorisations"
+};
+function uiLabel(arabicLabel) {
+  return getAppSettings().language === "fr" ? (COMMON_FRENCH_LABELS[arabicLabel] || arabicLabel) : arabicLabel;
+}
 
 function allKnownPermCodes() {
   return [
@@ -2230,7 +2245,7 @@ function startApp({ page, tabs, ready }) {
   };
   backdrop.onclick = () => setNavOpen(false);
 
-  nav.innerHTML = tabs.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join("");
+  nav.innerHTML = tabs.map(t => `<button data-t="${t[0]}">${uiLabel(t[1])}</button>`).join("");
   const byKey = Object.fromEntries(tabs.map(t => [t[0], t]));
 
   function show(k) {
@@ -2375,7 +2390,7 @@ function startApp({ page, tabs, ready }) {
     applyActionPermissions();
   }
 
-  $("#pwb").textContent = "الإعدادات";
+  $("#pwb").textContent = uiLabel("الإعدادات");
   $("#pwb").onclick = () => {
     syncSettingsUI();
     show("account");
@@ -2620,7 +2635,7 @@ function startApp({ page, tabs, ready }) {
 
     $("#who").textContent = me ? `${me.full_name} - ${ROLES[me.role] || me.role || ""}` : "";
     $("#links").innerHTML = PAGES.filter(p => hasPageAccess(P, p[0]))
-      .map(p => `<a class="lk" href="${p[0]}"${p[0] === currentPageFile ? ' aria-current="page"' : ""}>${p[1]}</a>`).join("");
+      .map(p => `<a class="lk" href="${p[0]}"${p[0] === currentPageFile ? ' aria-current="page"' : ""}>${uiLabel(p[1])}</a>`).join("");
     nav.querySelectorAll("button").forEach(b => b.hidden = !ok.some(t => t[0] === b.dataset.t));
     if (!ok.length) {
       const allowedList = PAGES.filter(p => hasPageAccess(P, p[0]));
