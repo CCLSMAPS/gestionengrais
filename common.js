@@ -1514,7 +1514,7 @@ window.isLossStockAdjustment = isLossStockAdjustment;
 // ===========================================================
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const n = v => {
   const s = getAppSettings();
   return new Intl.NumberFormat(s.numberLocale || "fr-FR", { maximumFractionDigits: s.decimals, numberingSystem: s.digitStyle === "arabic" ? "arab" : "latn" }).format(Number(v));
@@ -1522,23 +1522,33 @@ const n = v => {
 function formatUserDate(value, options = {}) {
   if (!value) return "—";
   const raw = String(value);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
+  const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
   if (Number.isNaN(date.getTime())) return raw;
   const s = getAppSettings();
   const locale = s.language === "fr" ? "fr-FR" : "ar-DZ";
-  const opts = options.includeTime ? { dateStyle: "short", timeStyle: "short" } : { day: "2-digit", month: "2-digit", year: "numeric" };
   const numberingSystem = s.digitStyle === "arabic" ? "arab" : "latn";
-  const gregorian = new Intl.DateTimeFormat(locale, { ...opts, numberingSystem }).format(date);
-  let formatted = gregorian;
-  if (!options.includeTime && s.dateFormat === "YYYY-MM-DD") formatted = [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
-  if (!options.includeTime && s.dateFormat === "DD-MM-YYYY") formatted = [String(date.getDate()).padStart(2,"0"), String(date.getMonth()+1).padStart(2,"0"), date.getFullYear()].join("-");
-  if (s.calendarType !== "gregorian") {
-    let hijri = "";
-    try { hijri = new Intl.DateTimeFormat(locale, { ...opts, calendar: "islamic-umalqura", numberingSystem }).format(date); }
-    catch (_) { return formatted + (s.language === "fr" ? " (calendrier hégirien indisponible)" : " (التقويم الهجري غير مدعوم على هذا الجهاز)"); }
-    return s.calendarType === "hijri" ? hijri : formatted + " / " + hijri;
+  if (options.includeTime) return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", numberingSystem }).format(date);
+  const digits = value => numberingSystem === "arab"
+    ? String(value).replace(/\\d/g, d => "٠١٢٣٤٥٦٧٨٩"[Number(d)])
+    : String(value);
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = String(date.getFullYear());
+  const gregorian = s.dateFormat === "YYYY-MM-DD" ? `${year}-${month}-${day}`
+    : s.dateFormat === "DD-MM-YYYY" ? `${day}-${month}-${year}`
+    : `${day}/${month}/${year}`;
+  const formatted = digits(gregorian);
+  if (s.calendarType === "gregorian") return formatted;
+  let hijri;
+  try {
+    hijri = new Intl.DateTimeFormat(locale, {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      calendar: "islamic-umalqura", numberingSystem
+    }).format(date);
+  } catch (_) {
+    return formatted + (s.language === "fr" ? " (calendrier hégirien indisponible)" : " (التقويم الهجري غير مدعوم على هذا الجهاز)");
   }
-  return formatted;
+  return s.calendarType === "hijri" ? hijri : formatted + " / " + hijri;
 }
 
 window.formatUserDate = formatUserDate;
@@ -2228,6 +2238,30 @@ function setupIdleAutoLogout() {
   resetTimer();
 }
 
+async function loadUserDisplayPreferences(userId) {
+  const cacheKey = USER_PREFS_PREFIX + userId;
+  let cached = {};
+  try {
+    const value = JSON.parse(localStorage.getItem(cacheKey) || "{}");
+    if (value && typeof value === "object" && !Array.isArray(value)) cached = value;
+  } catch (_) {}
+  const { data, error } = await sb.from("user_preferences").select("preferences").eq("user_id", userId).maybeSingle();
+  if (error) return { source: Object.keys(cached).length ? "local" : "defaults", synced: false, error: error.message || "" };
+  const remote = data?.preferences && typeof data.preferences === "object" && !Array.isArray(data.preferences) ? data.preferences : {};
+  const allowed = Object.fromEntries(PERSONAL_PREF_KEYS.filter(key => remote[key] !== undefined).map(key => [key, remote[key]]));
+  if (Object.keys(allowed).length) {
+    localStorage.setItem(cacheKey, JSON.stringify(allowed));
+    return { source: "cloud", synced: true };
+  }
+  if (Object.keys(cached).length) {
+    const personal = Object.fromEntries(PERSONAL_PREF_KEYS.filter(key => cached[key] !== undefined).map(key => [key, cached[key]]));
+    const { error: writeError } = await sb.from("user_preferences").upsert({ user_id: userId, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    return { source: "local", synced: !writeError, error: writeError?.message || "" };
+  }
+  localStorage.setItem(cacheKey, "{}");
+  return { source: "defaults", synced: true };
+}
+
 function startApp({ page, tabs, ready }) {
   $("main").insertAdjacentHTML("afterbegin", LOGIN_HTML);
   $("#app").insertAdjacentHTML("beforeend", ACCOUNT_HTML);
@@ -2674,9 +2708,10 @@ function startApp({ page, tabs, ready }) {
     ME = me ? { ...me, id: s.user.id, email: me.email || s.user.email } : { id: s.user.id, email: s.user.email };
     APP_PREF_USER_ID = s.user.id;
     try {
-      const { data: prefRow, error: prefError } = await sb.from("user_preferences").select("preferences").eq("user_id", s.user.id).maybeSingle();
-      if (!prefError && prefRow?.preferences && typeof prefRow.preferences === "object") localStorage.setItem(USER_PREFS_PREFIX + s.user.id, JSON.stringify(prefRow.preferences));
-    } catch (_) {}
+      window.cclsPreferenceLoad = await loadUserDisplayPreferences(s.user.id);
+    } catch (prefLoadError) {
+      window.cclsPreferenceLoad = { source: "local-or-defaults", synced: false, error: prefLoadError?.message || "" };
+    }
     applyVisualSettings(getAppSettings());
     await refreshMaintenanceMode();
     const P = permsOf(me);
