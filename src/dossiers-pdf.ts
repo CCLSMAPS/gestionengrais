@@ -744,47 +744,68 @@ function printAnalyticsReport(
   payload: AnalyticsReportPayload,
   onNotice?: (msg: string, isErr?: boolean) => void
 ): void {
-  const el = document.getElementById("analyticsPrintReport");
-  if (!el) {
-    window.print();
+  // Open synchronously from the click handler so popup blockers do not block printing.
+  const printWindow = window.open("", "_blank", "width=1200,height=850");
+  if (!printWindow) {
+    onNotice?.(
+      document.documentElement.lang?.toLowerCase().startsWith("fr")
+        ? "Autorisez les fenêtres contextuelles pour imprimer le rapport A4."
+        : "يرجى السماح بالنوافذ المنبثقة لطباعة التقرير بصيغة A4.",
+      true
+    );
     return;
   }
-  el.innerHTML = buildAnalyticsReportHtml(payload);
-  el.hidden = false;
-  document.body.classList.add("printing-list");
 
-  let printed = false;
-  const cleanup = () => {
-    document.body.classList.remove("printing-list");
-    el.hidden = true;
-    window.removeEventListener("afterprint", cleanup);
-    window.removeEventListener("beforeprint", onBeforePrint);
-  };
-  const onBeforePrint = () => {
-    printed = true;
-  };
-  window.addEventListener("beforeprint", onBeforePrint, { once: true });
-  window.addEventListener("afterprint", cleanup, { once: true });
+  const reportHtml = buildAnalyticsReportHtml(payload);
+  const pageTitle = document.documentElement.lang?.toLowerCase().startsWith("fr")
+    ? "Rapport analytique CCLS ADRAR"
+    : "التقرير التحليلي - CCLS ADRAR";
+  printWindow.document.open();
+  printWindow.document.write(
+    '<!doctype html><html lang="' + (document.documentElement.lang || "ar") + '">' +
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + escHtml(pageTitle) + '</title><base href="' + escHtml(document.baseURI) + '">' +
+    '<style>' +
+    'html,body{margin:0!important;padding:0!important;background:#fff!important;color:#17251d!important}' +
+    'body{font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    '.report-sheet{width:100%;max-width:none!important;margin:0!important;box-sizing:border-box}' +
+    '@page{size:A4 landscape;margin:8mm 9mm 12mm}' +
+    '@media screen{body{background:#e9eeea!important;padding:18px!important}.report-sheet{max-width:297mm!important;margin:0 auto!important;box-shadow:0 2px 18px #0002}}' +
+    '@media print{html,body{width:100%;height:auto;overflow:visible}.report-sheet{box-shadow:none!important}.no-print{display:none!important}}' +
+    '</style></head><body>' + reportHtml + '</body></html>'
+  );
+  printWindow.document.close();
 
-  try {
-    window.print();
-  } catch (_) {
-    // Fallback handled below when window.print is blocked inside sandboxed iframe
-  }
-
-  setTimeout(() => {
-    if (!printed) {
-      cleanup();
-      exportAnalyticsPdf(payload)
-        .then(() => {
-          onNotice?.("تم تنزيل التقرير بصيغة PDF تلقائياً (الطباعة المباشرة غير متاحة في نافذة المعاينة)");
-        })
-        .catch((err) => {
-          console.error(err);
-          onNotice?.(err?.message || "تعذّر طباعة أو تصدير التقرير", true);
-        });
+  const doPrint = () => {
+    try {
+      printWindow.focus();
+      printWindow.print();
+      onNotice?.(
+        document.documentElement.lang?.toLowerCase().startsWith("fr")
+          ? "Le rapport A4 est prêt pour l’impression ou l’enregistrement en PDF."
+          : "التقرير الاحترافي بحجم A4 جاهز للطباعة أو الحفظ بصيغة PDF."
+      );
+    } catch (err) {
+      console.error(err);
+      onNotice?.(
+        document.documentElement.lang?.toLowerCase().startsWith("fr")
+          ? "Impossible d’ouvrir la fenêtre d’impression."
+          : "تعذّر فتح نافذة طباعة التقرير.",
+        true
+      );
     }
-  }, 550);
+  };
+
+  const images = Array.from(printWindow.document.images);
+  if (!images.length || images.every((img) => img.complete)) {
+    window.setTimeout(doPrint, 250);
+  } else {
+    Promise.all(images.map((img) => new Promise<void>((resolve) => {
+      if (img.complete) return resolve();
+      img.onload = () => resolve();
+      img.onerror = () => resolve();
+    }))).then(() => window.setTimeout(doPrint, 150));
+  }
 }
 
 declare global {
