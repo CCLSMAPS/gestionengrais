@@ -1255,3 +1255,33 @@ console.log(`ALL ${htmlPages.length} PAGES, BUNDLES, MANIFEST, AGGREGATOR, RBAC,
 
 
 
+
+
+// 11. Validate per-user appearance preferences and locale formatting.
+assert.match(commonSrc, /async function loadUserDisplayPreferences\(userId\)/);
+assert.match(commonSrc, /PERSONAL_PREF_KEYS\.filter/);
+assert.match(commonSrc, /user_preferences/);
+assert.match(commonSrc, /data-palette/);
+assert.match(commonSrc, /data-font-scale/);
+
+const dateFn = commonSrc.match(/function formatUserDate\(value, options = \{\}\) \{[\s\S]*?\n\}/)?.[0];
+assert.ok(dateFn, "Expected the shared user date formatter");
+const dateSandbox = { getAppSettings: () => ({
+  language: "ar", digitStyle: "western", dateFormat: "DD/MM/YYYY", calendarType: "gregorian"
+}) };
+vm.runInNewContext(dateFn, dateSandbox);
+assert.equal(dateSandbox.formatUserDate("2026-11-29"), "29/11/2026");
+dateSandbox.getAppSettings = () => ({
+  language: "ar", digitStyle: "arabic", dateFormat: "YYYY-MM-DD", calendarType: "gregorian"
+});
+assert.equal(dateSandbox.formatUserDate("2026-11-29"), "٢٠٢٦-١١-٢٩");
+dateSandbox.getAppSettings = () => ({
+  language: "fr", digitStyle: "western", dateFormat: "DD-MM-YYYY", calendarType: "gregorian"
+});
+assert.equal(dateSandbox.formatUserDate("2026-11-29"), "29-11-2026");
+
+const commonCss = fs.readFileSync(path.join(ROOT, "common.css"), "utf8");
+assert.match(commonCss, /data-palette="official"/);
+assert.match(commonCss, /data-palette="calm"/);
+assert.match(commonCss, /data-palette="agricultural"/);
+assert.match(commonCss, /prefers-color-scheme: dark[\\s\\S]*data-palette="official"/);
