@@ -1140,7 +1140,7 @@ async function loadDashboardData(forceReload = false) {
     populateFilters();
     dashboardLoaded = true;
     setStatus("", false);
-    const nowTime = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const nowTime = window.formatUserTime ? window.formatUserTime(new Date()) : new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     $("#dashUpdated").textContent = `متصل بقاعدة البيانات · آخر تحديث: ${nowTime}`;
     subscribeLiveDb();
     renderDashboard();
