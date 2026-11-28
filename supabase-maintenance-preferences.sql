@@ -151,6 +151,11 @@ begin
       'create trigger %I before insert or update or delete on %I.%I for each row execute function public.block_ccls_writes_during_maintenance()',
       trigger_name, t.schema_name, t.table_name
     );
+    execute format('drop trigger if exists %I on %I.%I', 'trg_ccls_maintenance_no_truncate', t.schema_name, t.table_name);
+    execute format(
+      'create trigger %I before truncate on %I.%I for each statement execute function public.block_ccls_writes_during_maintenance()',
+      'trg_ccls_maintenance_no_truncate', t.schema_name, t.table_name
+    );
   end loop;
 end;
 $$;
