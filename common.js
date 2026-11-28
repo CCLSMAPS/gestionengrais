@@ -11,12 +11,13 @@ const THEME_KEY = "ccls_theme";
 const APP_SETTINGS_KEY = "ccls_app_settings";
 const APP_VERSION = "2.5.0";
 const USER_PREFS_PREFIX = "ccls_user_preferences_v1_";
-const PERSONAL_PREF_KEYS = ["theme", "density", "numberLocale", "decimals", "language", "fontScale", "digitStyle", "calendarType", "dateFormat"];
+const PERSONAL_PREF_KEYS = ["theme", "palette", "density", "numberLocale", "decimals", "language", "fontScale", "digitStyle", "calendarType", "dateFormat"];
 let APP_PREF_USER_ID = null;
 const FARMER_CARD_PHOTOS_KEY = "ccls_invoice_card_photos_v1";
 
 const DEFAULT_APP_SETTINGS = {
   theme: "auto",
+  palette: "agricultural",
   density: "comfortable",
   decimals: 2,
   numberLocale: "fr-FR",
@@ -78,6 +79,7 @@ function getAppSettings() {
   merged.expiryAlertDays = Number.isFinite(Number(merged.expiryAlertDays)) && Number(merged.expiryAlertDays) >= 1 ? Number(merged.expiryAlertDays) : 30;
   merged.decimals = [0, 1, 2].includes(Number(merged.decimals)) ? Number(merged.decimals) : 2;
   merged.autoLogoutMin = [0, 15, 30, 60].includes(Number(merged.autoLogoutMin)) ? Number(merged.autoLogoutMin) : 0;
+  merged.palette = ["agricultural", "official", "calm"].includes(merged.palette) ? merged.palette : "agricultural";
   merged.numberLocale = merged.numberLocale === "ar-DZ" ? "ar-DZ" : "fr-FR";
   merged.language = merged.language === "fr" ? "fr" : "ar";
   merged.fontScale = ["large", "xlarge"].includes(merged.fontScale) ? merged.fontScale : "normal";
@@ -150,6 +152,7 @@ function applyVisualSettings(settings) {
     document.documentElement.setAttribute("lang", s.language === "fr" ? "fr" : "ar");
     document.documentElement.setAttribute("dir", s.language === "fr" ? "ltr" : "rtl");
     document.documentElement.setAttribute("data-font-scale", s.fontScale || "normal");
+    document.documentElement.setAttribute("data-palette", ["agricultural", "official", "calm"].includes(s.palette) ? s.palette : "agricultural");
   }
 }
 
@@ -2136,6 +2139,9 @@ const ACCOUNT_HTML = `<section id="account" hidden>
             <option value="dark">الوضع الداكن</option>
           </select>
         </label>
+        <label>السمة اللونية
+          <select name="palette" id="cfgPalette"><option value="agricultural">أخضر زراعي</option><option value="official">أزرق رسمي</option><option value="calm">رمادي هادئ</option></select>
+        </label>
         <label>كثافة الجداول والواجهات
           <select name="density" id="cfgDensity">
             <option value="comfortable">مريح (قياسي)</option>
@@ -2388,6 +2394,7 @@ function startApp({ page, tabs, ready }) {
     if ($("#cfgTplQueue")) $("#cfgTplQueue").value = s.notifyTplQueue || "";
 
     $("#cfgTheme").value = s.theme;
+    $("#cfgPalette").value = s.palette || "agricultural";
     $("#cfgDensity").value = s.density;
     $("#cfgNumLocale").value = s.numberLocale;
     $("#cfgLanguage").value = s.language;
@@ -2437,14 +2444,22 @@ function startApp({ page, tabs, ready }) {
     meter.style.color = score <= 2 ? "var(--bad)" : score <= 3 ? "var(--ac)" : "var(--pr)";
   };
 
+  const originalPalette = () => getAppSettings().palette || "agricultural";
+  let paletteBeforePreview = originalPalette();
+  $("#cfgPalette").onfocus = () => { paletteBeforePreview = originalPalette(); };
+  $("#cfgPalette").onchange = e => {
+    document.documentElement.setAttribute("data-palette", e.target.value);
+  };
   $("#cfgTheme").onchange = e => {
-    applyTheme(e.target.value);
-    toast("تم تحديث مظهر الواجهة");
+    const m = e.target.value === "light" || e.target.value === "dark" ? e.target.value : "auto";
+    if (m === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", m);
   };
   $("#ft").onsubmit = async e => {
     e.preventDefault();
     saveAppSettings({
       theme: $("#cfgTheme").value,
+      palette: $("#cfgPalette").value,
       density: $("#cfgDensity").value,
       numberLocale: $("#cfgNumLocale").value,
       language: $("#cfgLanguage").value,
