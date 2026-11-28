@@ -1516,7 +1516,7 @@ const n = v => {
 function formatUserDate(value, options = {}) {
   if (!value) return "—";
   const raw = String(value);
-  const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
   if (Number.isNaN(date.getTime())) return raw;
   const s = getAppSettings();
   const locale = s.language === "fr" ? "fr-FR" : "ar-DZ";
