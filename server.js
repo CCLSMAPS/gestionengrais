@@ -773,6 +773,14 @@ function sanitizeKioskPayload(raw) {
     updatedAt: new Date().toISOString(),
     tickets,
     stock,
+    products: Array.isArray(raw.products) ? raw.products.slice(0,100).map(p => ({
+      name: safeStr(p?.name, 100),
+      sale_basis: ["bulk_qtx","kg","liter"].includes(p?.sale_basis) ? p.sale_basis : "bulk_qtx",
+      package_label: safeStr(p?.package_label, 60),
+      package_size: safeNum(p?.package_size),
+      subsidized_unit_price: safeNum(p?.subsidized_unit_price),
+      ttc_unit_price: safeNum(p?.ttc_unit_price),
+    })) : [],
   };
 }
 
@@ -798,12 +806,14 @@ app.get("/api/public/kiosk", async (_req, res) => {
         Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
       };
       const todayStr = new Date().toISOString().slice(0, 10);
-      const [qRes, sRes] = await Promise.all([
+      const [qRes, sRes, pRes] = await Promise.all([
         fetch(`${SUPABASE_URL}/rest/v1/pickup_appointments?select=queue_no,status,farmer_name,product_name,warehouse_name,qty,queue_date&queue_date=eq.${todayStr}&order=queue_no.asc&limit=60`, { headers }),
         fetch(`${SUPABASE_URL}/rest/v1/stock_analysis?select=name,warehouse,balance&order=name.asc&limit=50`, { headers }),
+        fetch(`${SUPABASE_URL}/rest/v1/products?select=name,sale_basis,package_label,package_size,subsidized_unit_price,ttc_unit_price,kiosk_visible&kiosk_visible=eq.true&order=name.asc&limit=100`, { headers }),
       ]);
       const tickets = qRes.ok ? await qRes.json() : [];
       const stock = sRes.ok ? await sRes.json() : [];
+      const products = pRes.ok ? await pRes.json() : [];
       const snap = sanitizeKioskPayload({
         queueDate: todayStr,
         tickets: (tickets || []).map((t) => ({
@@ -815,6 +825,7 @@ app.get("/api/public/kiosk", async (_req, res) => {
           qty: t.qty,
         })),
         stock: stock || [],
+        products: products || [],
       });
       if (snap) {
         latestKioskSnapshot = snap;
