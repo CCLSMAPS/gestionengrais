@@ -777,6 +777,7 @@ function sanitizeKioskPayload(raw) {
       name: safeStr(p?.name, 100),
       sale_basis: ["bulk_qtx","kg","liter"].includes(p?.sale_basis) ? p.sale_basis : "bulk_qtx",
       package_label: safeStr(p?.package_label, 60),
+      image_url: /^https:\/\//i.test(String(p?.image_url || "")) ? String(p.image_url).slice(0,500) : "",
       package_size: safeNum(p?.package_size),
       subsidized_unit_price: safeNum(p?.subsidized_unit_price),
       ttc_unit_price: safeNum(p?.ttc_unit_price),
@@ -809,7 +810,7 @@ app.get("/api/public/kiosk", async (_req, res) => {
       const [qRes, sRes, pRes] = await Promise.all([
         fetch(`${SUPABASE_URL}/rest/v1/pickup_appointments?select=queue_no,status,farmer_name,product_name,warehouse_name,qty,queue_date&queue_date=eq.${todayStr}&order=queue_no.asc&limit=60`, { headers }),
         fetch(`${SUPABASE_URL}/rest/v1/stock_analysis?select=name,warehouse,balance&order=name.asc&limit=50`, { headers }),
-        fetch(`${SUPABASE_URL}/rest/v1/products?select=name,sale_basis,package_label,package_size,subsidized_unit_price,ttc_unit_price,kiosk_visible&kiosk_visible=eq.true&order=name.asc&limit=100`, { headers }),
+        fetch(`${SUPABASE_URL}/rest/v1/products?select=name,image_url,sale_basis,package_label,package_size,subsidized_unit_price,ttc_unit_price,kiosk_visible&kiosk_visible=eq.true&order=name.asc&limit=100`, { headers }),
       ]);
       const tickets = qRes.ok ? await qRes.json() : [];
       const stock = sRes.ok ? await sRes.json() : [];
