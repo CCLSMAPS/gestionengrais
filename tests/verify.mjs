@@ -222,7 +222,7 @@ commonSandbox.saveAppSettings({ language: "fr", fontScale: "xlarge", digitStyle:
 assert.equal(commonSandbox.getAppSettings().language, "fr");
 assert.equal(commonSandbox.getAppSettings().fontScale, "xlarge");
 assert.equal(commonSandbox.getAppSettings().digitStyle, "arabic");
-assert.match(commonSandbox.formatUserDate("2026-11-28"), /\\//);
+assert.ok(commonSandbox.formatUserDate("2026-11-28").includes("/"));
 vm.runInContext('APP_PREF_USER_ID = "user-b"', commonSandbox);
 assert.equal(commonSandbox.getAppSettings().language, "ar");
 assert.equal(commonSandbox.getAppSettings().fontScale, "normal");
@@ -232,8 +232,8 @@ assert.equal(commonSandbox.getAppSettings().language, "fr");
 
 // 8b. Database migration includes database-side write blocking and per-user RLS
 const maintenanceSql = fs.readFileSync(path.join(ROOT, "supabase-maintenance-preferences.sql"), "utf8");
-assert.match(maintenanceSql, /create table if not exists public\\.user_preferences/);
-assert.match(maintenanceSql, /auth\\.uid\\(\\) = user_id/);
+assert.ok(maintenanceSql.includes("create table if not exists public.user_preferences"));
+assert.ok(maintenanceSql.includes("auth.uid() = user_id"));
 assert.match(maintenanceSql, /set_ccls_maintenance/);
 assert.match(maintenanceSql, /block_ccls_writes_during_maintenance/);
 assert.match(maintenanceSql, /before insert or update or delete/);
