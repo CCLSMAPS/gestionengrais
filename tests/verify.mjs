@@ -1286,4 +1286,4 @@ assert.match(commonCss, /data-palette="official"/);
 assert.match(commonCss, /data-palette="calm"/);
 assert.match(commonCss, /data-palette="agricultural"/);
 assert.match(commonCss, /prefers-color-scheme: dark/);
-assert.match(commonCss, /html:not\\(\\[data-theme="light"\\]\\)\\[data-palette="official"\\]/);
+assert.ok(commonCss.includes('html:not([data-theme="light"])[data-palette="official"]'));
