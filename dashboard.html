@@ -363,7 +363,7 @@
         summary.innerHTML = data.map(p => `
             <div class="stock-box">
                 <h3>[${escHtml(p.code_produit || '-')}] ${escHtml(p.designation)}</h3>
-                <div class="qty">${Number(p.stock_actuel || 0).toLocaleString('fr-FR')} <span style="font-size:0.9rem; font-weight:normal;">قنطار</span></div>
+                <div class="qty">${(window.formatUserNumber ? window.formatUserNumber(Number(p.stock_actuel || 0)) : Number(p.stock_actuel || 0).toLocaleString('fr-FR'))} <span style="font-size:0.9rem; font-weight:normal;">قنطار</span></div>
             </div>
         `).join('');
     }
