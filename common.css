@@ -2153,3 +2153,24 @@ html[data-font-scale="large"] button,
 html[data-font-scale="xlarge"] button { min-height: 2.7em; }
 html[dir="ltr"] body { direction: ltr; }
 html[dir="rtl"] body { direction: rtl; }
+
+
+/* CCLS ADRAR user-selectable color palettes */
+html[data-palette="official"] {
+  --pr: #174a78;
+  --pr-hover: #10385d;
+  --pr-soft: rgba(23, 74, 120, .09);
+  --focus-ring: rgba(23, 74, 120, .22);
+}
+html[data-palette="calm"] {
+  --pr: #59636d;
+  --pr-hover: #414a53;
+  --pr-soft: rgba(89, 99, 109, .10);
+  --focus-ring: rgba(89, 99, 109, .22);
+}
+html[data-palette="agricultural"] {
+  --pr: #175236;
+  --pr-hover: #113f29;
+  --pr-soft: rgba(23, 82, 54, .08);
+  --focus-ring: rgba(23, 82, 54, .22);
+}
