@@ -1262,6 +1262,12 @@ assert.match(commonSrc, /async function loadUserDisplayPreferences\(userId\)/);
 assert.match(commonSrc, /PERSONAL_PREF_KEYS\.filter/);
 assert.match(commonSrc, /user_preferences/);
 assert.match(commonSrc, /data-palette/);
+assert.match(commonSrc, /const CCLS_TRANSLATIONS =/);
+assert.match(commonSrc, /function translateStaticText\(/);
+assert.match(commonSrc, /function refreshStaticTranslations\(/);
+assert.match(commonSrc, /window\.refreshCCLSTranslations = refreshStaticTranslations/);
+assert.match(commonSrc, /"تسيير المخزن": "Gestion du magasin"/);
+assert.match(commonSrc, /"رقم الفاتورة": "N° de facture"/);
 assert.match(commonSrc, /data-font-scale/);
 
 const dateFn = commonSrc.match(/function formatUserDate\(value, options = \{\}\) \{[\s\S]*?\n\}/)?.[0];
