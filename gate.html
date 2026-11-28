@@ -103,12 +103,15 @@
 
   <form id="fVisitor" style="margin-bottom:16px">
     <label>نوع الحركة
-      <select name="entry_type" required>
-        <option value="truck_load">شاحنة شحن / نقل أسمدة</option>
-        <option value="truck_supply">شاحنة توريد / إدخال بضاعة</option>
-        <option value="farmer">فلاح / مستفيد</option>
-        <option value="official">زائر / مصلحة رسمية</option>
-      </select>
+      <div class="lookup-select-row">
+        <select name="entry_type" required>
+          <option value="truck_load">شاحنة شحن / نقل أسمدة</option>
+          <option value="truck_supply">شاحنة توريد / إدخال بضاعة</option>
+          <option value="farmer">فلاح / مستفيد</option>
+          <option value="official">زائر / مصلحة رسمية</option>
+        </select>
+        <button type="button" class="f lookup-add-btn" id="addEntryTypeBtn" title="إضافة نوع حركة جديد">+ إضافة</button>
+      </div>
     </label>
     <label>الاسم الكامل (السائق / الفلاح / الزائر)
       <input name="full_name" required placeholder="مثال: بن علي محمد" autocomplete="off">
@@ -123,13 +126,16 @@
       <input name="phone" type="tel" placeholder="06XXXXXXXX" autocomplete="off">
     </label>
     <label>الغرض من الدخول / الوجهة
-      <select name="purpose">
-        <option value="سحب أسمدة">سحب أسمدة من المخزن</option>
-        <option value="إيداع أو متابعة ملف">إيداع أو متابعة ملف</option>
-        <option value="تفريغ حمولة وارد">تفريغ حمولة وارد</option>
-        <option value="مراجعة الإدارة">مراجعة الإدارة</option>
-        <option value="صيانة أو خدمات">صيانة أو خدمات</option>
-      </select>
+      <div class="lookup-select-row">
+        <select name="purpose">
+          <option value="سحب أسمدة">سحب أسمدة من المخزن</option>
+          <option value="إيداع أو متابعة ملف">إيداع أو متابعة ملف</option>
+          <option value="تفريغ حمولة وارد">تفريغ حمولة وارد</option>
+          <option value="مراجعة الإدارة">مراجعة الإدارة</option>
+          <option value="صيانة أو خدمات">صيانة أو خدمات</option>
+        </select>
+        <button type="button" class="f lookup-add-btn" id="addPurposeBtn" title="إضافة غرض أو وجهة جديدة">+ إضافة</button>
+      </div>
     </label>
     <label style="grid-column:1/-1">ملاحظات الحارس عند الدخول
       <input name="note" placeholder="مثال: الشاحنة فارغة عند الدخول / مرفق بوصل...">
@@ -168,13 +174,16 @@
   <div data-sec-panel="incidents">
     <form id="fIncident" style="margin-bottom:16px">
       <label>نوع البلاغ
-        <select name="incident_type" required>
-          <option value="mismatch">عدم تطابق الحمولة أو ترقيم الشاحنة</option>
-          <option value="duplicate_bon">محاولة استعمال إذن خروج مكرر</option>
-          <option value="unauthorized">دخول أو خروج بدون إذن / وثيقة</option>
-          <option value="dispute">خلاف أو إشكال أمام البوابة</option>
-          <option value="facility">ملاحظة أمنية حول الأبواب / الإنارة / السياج</option>
-        </select>
+        <div class="lookup-select-row">
+          <select name="incident_type" required>
+            <option value="mismatch">عدم تطابق الحمولة أو ترقيم الشاحنة</option>
+            <option value="duplicate_bon">محاولة استعمال إذن خروج مكرر</option>
+            <option value="unauthorized">دخول أو خروج بدون إذن / وثيقة</option>
+            <option value="dispute">خلاف أو إشكال أمام البوابة</option>
+            <option value="facility">ملاحظة أمنية حول الأبواب / الإنارة / السياج</option>
+          </select>
+          <button type="button" class="f lookup-add-btn" id="addIncidentTypeBtn" title="إضافة نوع بلاغ جديد">+ إضافة</button>
+        </div>
       </label>
       <label>درجة الأهمية
         <select name="severity" required>
@@ -301,6 +310,48 @@
   </div>
 </div>
 
+<div id="gateDeleteConfirmModal" class="sticky-modal-backdrop" hidden>
+  <div class="sticky-modal" role="dialog" aria-modal="true" aria-labelledby="gateDeleteModalTitle" style="max-width:460px">
+    <div class="sticky-modal-head">
+      <div>
+        <strong id="gateDeleteModalTitle" style="font-size:1.05rem;color:var(--bad)">تأكيد حذف سجل البوابة</strong>
+        <div id="gateDeleteModalMeta" style="font-size:.84rem;color:var(--mu);margin-top:2px"></div>
+      </div>
+      <button type="button" class="f" id="closeGateDeleteModalBtn">إغلاق</button>
+    </div>
+    <p id="gateDeleteModalMsg" style="margin:12px 0;font-size:.94rem;line-height:1.6"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" class="f" id="cancelGateDeleteBtn">إلغاء</button>
+      <button type="button" class="p" id="confirmGateDeleteBtn" style="background:var(--bad);border-color:var(--bad)">تأكيد الحذف</button>
+    </div>
+  </div>
+</div>
+
+<div id="gateLookupModal" class="sticky-modal-backdrop" hidden>
+  <div class="sticky-modal" role="dialog" aria-modal="true" aria-labelledby="gateLookupModalTitle" style="max-width:480px">
+    <div class="sticky-modal-head">
+      <div>
+        <strong id="gateLookupModalTitle" style="font-size:1.05rem">إضافة نوع جديد</strong>
+        <div id="gateLookupModalSub" style="font-size:.82rem;color:var(--mu);margin-top:2px">يُحفظ في قاعدة البيانات ويظهر فوراً لجميع المستخدمين</div>
+      </div>
+      <button type="button" class="f" id="closeGateLookupModalBtn">إغلاق</button>
+    </div>
+    <form id="fGateLookup" style="margin-top:12px;grid-template-columns:1fr;gap:10px">
+      <label style="margin:0"><span id="gateLookupInputLabel">التسمية الجديدة</span>
+        <input id="gateLookupLabelInput" required autocomplete="off" placeholder="اكتب التسمية الجديدة...">
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="f" id="cancelGateLookupBtn">إلغاء</button>
+        <button type="submit" class="p" id="saveGateLookupBtn">حفظ في قاعدة البيانات</button>
+      </div>
+    </form>
+    <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:10px">
+      <strong style="font-size:.85rem;color:var(--mu)">القيم المسجلة حالياً:</strong>
+      <div id="gateLookupList" class="lookup-chip-list"></div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="common.js"></script>
@@ -320,6 +371,9 @@ let VISITORS = [];
 let INCIDENTS = [];
 let WATCHLIST = [];
 let SHIFTS = [];
+let GATE_ENTRY_TYPES = [];
+let GATE_PURPOSES = [];
+let GATE_INCIDENT_TYPES = [];
 let remoteFlags = { bons: false, checks: false, visitors: false, incidents: false, watchlist: false, shifts: false };
 let gateCamStream = null;
 let gateCamTimer = null;
@@ -425,10 +479,9 @@ async function loadAllGateData() {
     }
     if (!gRes.error && Array.isArray(gRes.data)) {
       remoteFlags.checks = true;
-      if (gRes.data.length || !GATE_LOGS.length) {
-        GATE_LOGS = [...gRes.data].reverse();
-        writeLocalArr(GATE_CHECKS_KEY, GATE_LOGS);
-      }
+      const unsyncedLocal = GATE_LOGS.filter(x => String(x.id || "").startsWith("local-"));
+      GATE_LOGS = [...[...gRes.data].reverse(), ...unsyncedLocal];
+      writeLocalArr(GATE_CHECKS_KEY, GATE_LOGS);
     }
     if (!vRes.error && Array.isArray(vRes.data)) {
       remoteFlags.visitors = true;
@@ -445,12 +498,14 @@ async function loadAllGateData() {
       WATCHLIST = wRes.data;
       writeLocalArr(GATE_WATCHLIST_KEY, WATCHLIST);
     }
-    if (!sRes.error && Array.isArray(sRes.data)) {
+      if (!sRes.error && Array.isArray(sRes.data)) {
       remoteFlags.shifts = true;
       SHIFTS = sRes.data;
       writeLocalArr(GATE_SHIFTS_KEY, SHIFTS);
     }
   } catch (_) {}
+
+  await loadGateLookups(true);
 
   const syncEl = $("#gateSyncState");
   if (syncEl) {
@@ -516,10 +571,12 @@ function renderRecentGateLog() {
   const box = $("#gateRecentTable");
   if (!box) return;
   const recent = [...GATE_LOGS].slice(-12).reverse();
+  const allowDelete = typeof window.canDeleteGateLogs === "function" && window.canDeleteGateLogs();
   box.innerHTML = tbl(
     ["رقم الإذن", "الفلاح", "السائق والشاحنة", "الكمية", "القرار", "التوقيت", "عون الأمن", "إجراء"],
-    recent.map(x => {
+    recent.map((x, idx) => {
       const isBlocked = x.decision === "blocked";
+      const rowKey = x.id != null ? String(x.id) : `idx:${idx}:${x.bon_no}|${x.verified_at || ""}`;
       return [
         `<b>${esc(x.bon_no)}</b>`,
         esc(x.farmer_name || "—"),
@@ -528,10 +585,14 @@ function renderRecentGateLog() {
         isBlocked ? `<span class="tag-bad">مرفوض / موقوف ✕</span>` : `<span class="tag-ok">مسموح بالخروج ✓</span>`,
         esc(x.verified_at_label || fmtDateTime(x.verified_at)),
         esc(x.verified_by || "عون الأمن"),
-        `<button type="button" class="f" data-recheck-bon="${esc(x.bon_no)}">إعادة فحص</button>`
+        `<div class="action-group">
+          <button type="button" class="f" data-recheck-bon="${esc(x.bon_no)}">إعادة فحص</button>
+          ${allowDelete ? `<button type="button" class="f btn-danger" data-del-gate="${esc(rowKey)}">حذف</button>` : ""}
+        </div>`
       ];
     })
   );
+  if (typeof applyActionPermissions === "function") applyActionPermissions(box);
 }
 
 function stopGateCam() {
@@ -568,43 +629,124 @@ function openGatePhotoModal(bonNo, lines) {
 $("#closeGatePhotoModalBtn").onclick = () => { $("#gatePhotoModal").hidden = true; };
 $("#gatePhotoModal").onclick = e => { if (e.target === $("#gatePhotoModal")) $("#gatePhotoModal").hidden = true; };
 
+let gateDecisionBusy = false;
+
+async function findExistingGateVerificationInDb(bonNo) {
+  const cleanNo = String(bonNo || "").trim();
+  const key = cleanNo.toLowerCase();
+  let remoteRows = [];
+  let remoteChecked = false;
+
+  if (key) {
+    try {
+      const { data, error } = await sb
+        .from("gate_verifications")
+        .select("*")
+        .ilike("bon_no", cleanNo)
+        .order("verified_at", { ascending: false })
+        .limit(20);
+      if (!error && Array.isArray(data)) {
+        remoteChecked = true;
+        remoteFlags.checks = true;
+        remoteRows = data.filter(x => String(x.bon_no || "").trim().toLowerCase() === key);
+        if (remoteRows.length) {
+          let changed = false;
+          remoteRows.forEach(r => {
+            if (!GATE_LOGS.some(l => String(l.id) === String(r.id))) {
+              GATE_LOGS.push(r);
+              changed = true;
+            }
+          });
+          if (changed) {
+            GATE_LOGS.sort((a, b) => String(a.verified_at || "").localeCompare(String(b.verified_at || "")));
+            writeLocalArr(GATE_CHECKS_KEY, GATE_LOGS);
+            renderGateKpis();
+            renderRecentGateLog();
+            renderFullGateLog();
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  const localRows = [...GATE_LOGS]
+    .filter(x => String(x.bon_no || "").trim().toLowerCase() === key)
+    .sort((a, b) => String(b.verified_at || "").localeCompare(String(a.verified_at || "")));
+
+  const combined = remoteRows.length ? remoteRows : localRows;
+  const existingAllowed = combined.find(x => (x.decision || "allowed") !== "blocked") || null;
+  const existingAny = combined[0] || null;
+  return { existingAllowed, existingAny, remoteChecked };
+}
+
 async function recordGateDecision({ bonHeader, totalQty, decision, note = "" }) {
-  const nowIso = new Date().toISOString();
-  const nowLabel = fmtDateTime(nowIso);
-  const rec = {
-    bon_no: String(bonHeader.bon_no || ""),
-    farmer_name: String(bonHeader.farmer_name || ""),
-    driver_name: String(bonHeader.driver_name || ""),
-    truck_no: String(bonHeader.truck_no || ""),
-    total_qty: Number(totalQty || 0),
-    decision: decision === "blocked" ? "blocked" : "allowed",
-    note: String(note || "").trim().slice(0, 240) || null,
-    verified_at: nowIso,
-    verified_at_label: nowLabel,
-    verified_by: ME?.full_name || ME?.email || "عون الأمن"
-  };
-
-  let savedRow = { id: `local-${Date.now()}`, ...rec };
+  if (gateDecisionBusy) return { ok: false, busy: true };
+  gateDecisionBusy = true;
   try {
-    const { data, error } = await sb.from("gate_verifications").insert(rec).select().single();
-    if (!error && data) {
-      savedRow = data;
-      remoteFlags.checks = true;
-    }
-  } catch (_) {}
+    const cleanBonNo = String(bonHeader.bon_no || "").trim();
+    const targetDecision = decision === "blocked" ? "blocked" : "allowed";
+    const { existingAllowed, existingAny } = await findExistingGateVerificationInDb(cleanBonNo);
 
-  GATE_LOGS.push(savedRow);
-  writeLocalArr(GATE_CHECKS_KEY, GATE_LOGS);
-  renderGateKpis();
-  renderRecentGateLog();
-  renderFullGateLog();
-
-  // If the truck had an active visitor entry "inside", auto-offer / mark exited when allowed
-  if (rec.decision === "allowed" && rec.truck_no) {
-    const activeVisitor = VISITORS.find(v => v.status === "inside" && normalizePlate(v.truck_no) === normalizePlate(rec.truck_no));
-    if (activeVisitor) {
-      await markVisitorExited(activeVisitor.id, true);
+    if (existingAllowed) {
+      toast(`الإذن رقم ${cleanBonNo} تم إدخاله مسبقاً في قاعدة البيانات ولا يمكن إعادة إدخاله`, 1);
+      return { ok: false, duplicate: true, existing: existingAllowed };
     }
+    if (targetDecision === "blocked" && existingAny && existingAny.decision === "blocked") {
+      toast(`تم تسجيل إيقاف الإذن رقم ${cleanBonNo} مسبقاً في سجل البوابة`, 1);
+      return { ok: false, duplicate: true, existing: existingAny };
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowLabel = fmtDateTime(nowIso);
+    const rec = {
+      bon_no: cleanBonNo,
+      farmer_name: String(bonHeader.farmer_name || ""),
+      driver_name: String(bonHeader.driver_name || ""),
+      truck_no: String(bonHeader.truck_no || ""),
+      total_qty: Number(totalQty || 0),
+      decision: targetDecision,
+      note: String(note || "").trim().slice(0, 240) || null,
+      verified_at: nowIso,
+      verified_at_label: nowLabel,
+      verified_by: ME?.full_name || ME?.email || "عون الأمن"
+    };
+
+    let savedRow = { id: `local-${Date.now()}`, ...rec };
+    try {
+      const { data, error } = await sb.from("gate_verifications").insert(rec).select().single();
+      if (error) {
+        const msg = String(error.message || "");
+        if (error.code === "23505" || /مسبقاً|duplicate/i.test(msg)) {
+          await findExistingGateVerificationInDb(cleanBonNo);
+          toast(`الإذن رقم ${cleanBonNo} تم إدخاله مسبقاً في قاعدة البيانات ولا يمكن إعادة إدخاله`, 1);
+          return { ok: false, duplicate: true };
+        }
+        if (!/does not exist|relation|PGRST205/i.test(msg)) {
+          toast("تعذّر الحفظ في قاعدة البيانات: " + msg, 1);
+          return { ok: false, error };
+        }
+      } else if (data) {
+        savedRow = data;
+        remoteFlags.checks = true;
+      }
+    } catch (_) {}
+
+    GATE_LOGS.push(savedRow);
+    writeLocalArr(GATE_CHECKS_KEY, GATE_LOGS);
+    renderGateKpis();
+    renderRecentGateLog();
+    renderFullGateLog();
+
+    // If the truck had an active visitor entry "inside", auto-offer / mark exited when allowed
+    if (rec.decision === "allowed" && rec.truck_no) {
+      const activeVisitor = VISITORS.find(v => v.status === "inside" && normalizePlate(v.truck_no) === normalizePlate(rec.truck_no));
+      if (activeVisitor) {
+        await markVisitorExited(activeVisitor.id, true);
+      }
+    }
+    return { ok: true, row: savedRow };
+  } finally {
+    gateDecisionBusy = false;
   }
 }
 
@@ -660,22 +802,22 @@ async function verifyAtGate(rawInput) {
 
   const h = lines[0];
   const totalQty = lines.reduce((s, r) => s + Number(r.qty || 0), 0);
-  const prevAllowed = [...GATE_LOGS].reverse().find(x =>
-    String(x.bon_no || "").trim().toLowerCase() === String(h.bon_no || "").trim().toLowerCase() &&
-    x.decision !== "blocked"
-  );
+  const { existingAllowed: prevAllowed, existingAny } = await findExistingGateVerificationInDb(h.bon_no);
+  const prevBlocked = !prevAllowed && existingAny && existingAny.decision === "blocked" ? existingAny : null;
   const watchHit = findWatchlistHit(h.truck_no);
   const gatePhoto = getBonPhotoForGate(h.bon_no, lines);
   const unitLabel = typeof getAppSettings === "function" ? getAppSettings().unitLabel : "قنطار";
 
-  const isSevere = Boolean(watchHit && watchHit.flag_level === "ban");
-  const hasWarn = Boolean(prevAllowed || watchHit);
+  const isSevere = Boolean((watchHit && watchHit.flag_level === "ban") || prevAllowed);
+  const hasWarn = Boolean(prevBlocked || watchHit);
   const cardClass = isSevere ? "verify-card verify-bad" : (hasWarn ? "verify-card verify-warn" : "verify-card verify-valid");
   const titleColor = isSevere ? "var(--bad)" : (hasWarn ? "var(--ac)" : "var(--pr)");
-  const headline = isSevere
+  const headline = prevAllowed
+    ? `⛔ تم إدخال الإذن رقم ${esc(h.bon_no)} مسبقاً في قاعدة البيانات — لا يُعاد إدخاله!`
+    : (watchHit && watchHit.flag_level === "ban")
     ? `⛔ تنبيه حظر: الشاحنة (${esc(h.truck_no)}) مدرجة في قائمة المنع الأمني!`
-    : prevAllowed
-    ? `⚠ تحذير تكرار: تم تأكيد خروج الإذن رقم ${esc(h.bon_no)} مسبقاً!`
+    : prevBlocked
+    ? `⚠ تنبيه: تم إيقاف الإذن رقم ${esc(h.bon_no)} عند البوابة مسبقاً`
     : watchHit
     ? `⚠ شاحنة تحت المراقبة الأمنية الخاصة — إذن رقم ${esc(h.bon_no)}`
     : `✓ إذن خروج صالح ومعتمد — مطابق للعبور (N° ${esc(h.bon_no)})`;
@@ -687,8 +829,13 @@ async function verifyAtGate(rawInput) {
         </div>`
       : "",
     prevAllowed
+      ? `<div class="field-alert field-alert-bad" style="margin-bottom:8px">
+          تم التحقق من هذا الإذن وإدخاله في قاعدة البيانات مسبقاً بتاريخ <b>${esc(prevAllowed.verified_at_label || fmtDateTime(prevAllowed.verified_at))}</b> بواسطة <b>${esc(prevAllowed.verified_by || "عون الأمن")}</b>. يمنع إعادة إدخال نفس الإذن مرة أخرى!
+        </div>`
+      : "",
+    prevBlocked
       ? `<div class="field-alert field-alert-warn" style="margin-bottom:8px">
-          تم تأكيد خروج هذا الإذن مسبقاً بتاريخ <b>${esc(prevAllowed.verified_at_label || fmtDateTime(prevAllowed.verified_at))}</b> بواسطة <b>${esc(prevAllowed.verified_by || "عون الأمن")}</b>. تأكد من عدم استخدام نفس الإذن مرتين!
+          تم تسجيل إيقاف/منع لهذا الإذن بتاريخ <b>${esc(prevBlocked.verified_at_label || fmtDateTime(prevBlocked.verified_at))}</b> بواسطة <b>${esc(prevBlocked.verified_by || "عون الأمن")}</b>${prevBlocked.note ? ` (${esc(prevBlocked.note)})` : ""}.
         </div>`
       : ""
   ].join("");
@@ -742,16 +889,17 @@ async function verifyAtGate(rawInput) {
           </tbody>
         </table>
       </div>
-      <div style="display:grid;gap:8px;margin-bottom:12px">
-        <label style="margin:0">ملاحظة الحارس عند المطابقة (اختياري)
-          <input id="gateDecisionNote" placeholder="مثال: تمت مطابقة الترقيم والحمولة والأختام">
-        </label>
-      </div>
+      ${prevAllowed ? "" : `
+        <div style="display:grid;gap:8px;margin-bottom:12px">
+          <label style="margin:0">ملاحظة الحارس عند المطابقة (اختياري)
+            <input id="gateDecisionNote" placeholder="مثال: تمت مطابقة الترقيم والحمولة والأختام">
+          </label>
+        </div>`}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="p" id="confirmGateExitBtn">
-          ${prevAllowed ? "تسجيل عبور إضافي عند البوابة" : "تأكيد خروج الشاحنة من البوابة ✓"}
-        </button>
-        <button type="button" class="f btn-danger" id="denyGateExitBtn">رفض / إيقاف الخروج ✕</button>
+        ${prevAllowed
+          ? `<button type="button" class="f" id="confirmGateExitBtn" disabled title="تم إدخاله مسبقاً في قاعدة البيانات">تم إدخاله مسبقاً (لا يُعاد إدخاله)</button>`
+          : `<button type="button" class="p" id="confirmGateExitBtn">تأكيد خروج الشاحنة من البوابة ✓</button>
+             <button type="button" class="f btn-danger" id="denyGateExitBtn" ${prevBlocked ? "disabled" : ""}>${prevBlocked ? "تم تسجيل الإيقاف مسبقاً" : "رفض / إيقاف الخروج ✕"}</button>`}
         <button type="button" class="f" id="gateReportIssueBtn">فتح بلاغ أمني</button>
       </div>
     </div>`;
@@ -759,23 +907,34 @@ async function verifyAtGate(rawInput) {
   $("#gateZoomPhotoBtn")?.addEventListener("click", () => openGatePhotoModal(h.bon_no, lines));
   $("#gatePhotoImg")?.addEventListener("click", () => openGatePhotoModal(h.bon_no, lines));
 
-  $("#confirmGateExitBtn").onclick = async () => {
-    const note = $("#gateDecisionNote")?.value || "";
-    await recordGateDecision({ bonHeader: h, totalQty, decision: "allowed", note });
-    toast(`تم تأكيد خروج الإذن رقم ${h.bon_no} بنجاح ✓`);
-    verifyAtGate(h.bon_no);
-  };
-  $("#denyGateExitBtn").onclick = async () => {
-    const note = $("#gateDecisionNote")?.value.trim() || "موقوف عند البوابة للمراجعة";
-    await recordGateDecision({ bonHeader: h, totalQty, decision: "blocked", note });
-    toast(`تم تسجيل إيقاف/منع خروج الإذن رقم ${h.bon_no}`, 1);
-    verifyAtGate(h.bon_no);
-  };
+  if (!prevAllowed) {
+    $("#confirmGateExitBtn").onclick = async () => {
+      const btn = $("#confirmGateExitBtn");
+      if (btn) btn.disabled = true;
+      const note = $("#gateDecisionNote")?.value || "";
+      const res = await recordGateDecision({ bonHeader: h, totalQty, decision: "allowed", note });
+      if (res?.ok) toast(`تم تأكيد خروج الإذن رقم ${h.bon_no} بنجاح ✓`);
+      verifyAtGate(h.bon_no);
+    };
+    if (!prevBlocked && $("#denyGateExitBtn")) {
+      $("#denyGateExitBtn").onclick = async () => {
+        const btn = $("#denyGateExitBtn");
+        if (btn) btn.disabled = true;
+        const note = $("#gateDecisionNote")?.value.trim() || "موقوف عند البوابة للمراجعة";
+        const res = await recordGateDecision({ bonHeader: h, totalQty, decision: "blocked", note });
+        if (res?.ok) toast(`تم تسجيل إيقاف/منع خروج الإذن رقم ${h.bon_no}`, 1);
+        verifyAtGate(h.bon_no);
+      };
+    }
+  }
   $("#gateReportIssueBtn").onclick = () => {
     openIncidentWith({
+      incidentType: prevAllowed ? "duplicate_bon" : "",
       bonNo: h.bon_no,
       truckNo: h.truck_no,
-      title: `ملاحظة أمنية بخصوص الإذن ${h.bon_no}`
+      title: prevAllowed
+        ? `محاولة إعادة إدخال إذن خروج مسجل مسبقاً (${h.bon_no})`
+        : `ملاحظة أمنية بخصوص الإذن ${h.bon_no}`
     });
   };
   if (typeof applyActionPermissions === "function") applyActionPermissions(box);
@@ -900,18 +1059,237 @@ $("#gateQrFile").onchange = async e => {
   }
 };
 
+let pendingGateDeleteTarget = null;
+let gateDeleteBusy = false;
+
+function closeGateDeleteModal() {
+  pendingGateDeleteTarget = null;
+  const modal = $("#gateDeleteConfirmModal");
+  if (modal) modal.hidden = true;
+}
+
+function openGateDeleteModal(target) {
+  pendingGateDeleteTarget = target;
+  const modal = $("#gateDeleteConfirmModal");
+  if (!modal) return;
+  const dtLabel = target.verified_at_label || fmtDateTime(target.verified_at);
+  const decisionLabel = target.decision === "blocked" ? "مرفوض / موقوف" : "مسموح بالخروج";
+  $("#gateDeleteModalMeta").textContent = `إذن رقم ${target.bon_no || "—"} · ${decisionLabel}`;
+  $("#gateDeleteModalMsg").innerHTML = `هل تريد حذف سجل التحقق عند البوابة للإذن رقم <b>${esc(target.bon_no)}</b> (${esc(target.farmer_name || "—")}) المسجّل بتاريخ <b>${esc(dtLabel)}</b>؟<br><small style="color:var(--mu)">سيتم نقل السجل إلى سلة المحذوفات.</small>`;
+  const btn = $("#confirmGateDeleteBtn");
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = "تأكيد الحذف";
+  }
+  modal.hidden = false;
+}
+
+async function executeGateLogDelete() {
+  const target = pendingGateDeleteTarget;
+  if (!target || gateDeleteBusy) return;
+  if (typeof window.canDeleteGateLogs !== "function" || !window.canDeleteGateLogs()) {
+    closeGateDeleteModal();
+    return toast("الحذف مخصص للمدير ورئيس مصلحة الأمن فقط", 1);
+  }
+  gateDeleteBusy = true;
+  const btn = $("#confirmGateDeleteBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "جارٍ الحذف...";
+  }
+  try {
+    const isLocalOnly = target.id == null || String(target.id).startsWith("local-");
+    const res = await softDeleteItem({
+      entityType: "تحقق عند البوابة",
+      tableName: "gate_verifications",
+      entityLabel: `فحص البوابة للإذن ${target.bon_no} — ${target.farmer_name || ""} (${target.decision === "blocked" ? "مرفوض" : "مسموح"})`,
+      originalId: target.id,
+      payload: target,
+      localOnly: isLocalOnly
+    });
+    if (!res.ok) {
+      return toast(res.error?.message || "تعذّر حذف السجل من قاعدة البيانات", 1);
+    }
+
+    if (!isLocalOnly) {
+      try {
+        const { data: stillThere } = await sb
+          .from("gate_verifications")
+          .select("id")
+          .eq("id", target.id)
+          .maybeSingle();
+        if (stillThere) {
+          if (res.item && typeof purgeRecycleItem === "function") {
+            await purgeRecycleItem(res.item).catch(() => {});
+          }
+          return toast("تعذّر حذف السجل من قاعدة البيانات: تأكد من تنفيذ supabase-ops.sql لتفعيل صلاحية الحذف", 1);
+        }
+      } catch (_) {}
+    }
+
+    GATE_LOGS = GATE_LOGS.filter(x => {
+      if (target.id != null && x.id != null) return String(x.id) !== String(target.id);
+      return x !== target;
+    });
+    writeLocalArr(GATE_CHECKS_KEY, GATE_LOGS);
+    closeGateDeleteModal();
+    renderGateKpis();
+    renderRecentGateLog();
+    renderFullGateLog();
+    toast(`تم حذف سجل الإذن رقم ${target.bon_no} ونقله إلى سلة المحذوفات ✓`);
+    if (!$("#gateResultBox")?.hidden && $("#gateVerifyInput")?.value?.trim().toLowerCase() === String(target.bon_no || "").trim().toLowerCase()) {
+      verifyAtGate(target.bon_no);
+    }
+  } finally {
+    gateDeleteBusy = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "تأكيد الحذف";
+    }
+  }
+}
+
+$("#closeGateDeleteModalBtn")?.addEventListener("click", closeGateDeleteModal);
+$("#cancelGateDeleteBtn")?.addEventListener("click", closeGateDeleteModal);
+$("#gateDeleteConfirmModal")?.addEventListener("click", e => {
+  if (e.target === $("#gateDeleteConfirmModal")) closeGateDeleteModal();
+});
+$("#confirmGateDeleteBtn")?.addEventListener("click", executeGateLogDelete);
+
 $("#gateRecentTable").onclick = e => {
+  const delBtn = e.target.closest("[data-del-gate]");
+  if (delBtn) {
+    if (typeof window.canDeleteGateLogs !== "function" || !window.canDeleteGateLogs()) {
+      return toast("الحذف مخصص للمدير ورئيس مصلحة الأمن فقط", 1);
+    }
+    const rowKey = delBtn.dataset.delGate;
+    const matchRow = (x, idx) => {
+      const key = x.id != null ? String(x.id) : `idx:${idx}:${x.bon_no}|${x.verified_at || ""}`;
+      return key === rowKey;
+    };
+    const recent = [...GATE_LOGS].slice(-12).reverse();
+    const target = recent.find((x, idx) => matchRow(x, idx));
+    if (!target) return toast("تعذّر تحديد السجل المطلوب حذفه", 1);
+    openGateDeleteModal(target);
+    return;
+  }
+
   const btn = e.target.closest("[data-recheck-bon]");
   if (btn) verifyAtGate(btn.dataset.recheckBon);
 };
 
 // ===== Tab 2: Visitors & Vehicle Entry/Exit =====
 const ENTRY_LABELS = {
-  truck_load: "شاحنة شحن",
-  truck_supply: "شاحنة توريد",
+  truck_load: "شاحنة شحن / نقل أسمدة",
+  truck_supply: "شاحنة توريد / إدخال بضاعة",
   farmer: "فلاح / مستفيد",
-  official: "زائر رسمي"
+  official: "زائر / مصلحة رسمية"
 };
+const PURPOSE_LABELS = {
+  "سحب أسمدة": "سحب أسمدة من المخزن",
+  "إيداع أو متابعة ملف": "إيداع أو متابعة ملف",
+  "تفريغ حمولة وارد": "تفريغ حمولة وارد",
+  "مراجعة الإدارة": "مراجعة الإدارة",
+  "صيانة أو خدمات": "صيانة أو خدمات"
+};
+
+function syncSelectFromLookup(selEl, items) {
+  if (!selEl || !Array.isArray(items) || !items.length) return;
+  const cur = selEl.value;
+  selEl.innerHTML = items.map(it => `<option value="${esc(it.code)}">${esc(it.label)}</option>`).join("");
+  if (cur && items.some(it => String(it.code) === String(cur))) {
+    selEl.value = cur;
+  }
+}
+
+async function loadGateLookups(force = false) {
+  if (typeof loadDbLookup !== "function") return;
+  const [entryTypes, purposes, incidentTypes] = await Promise.all([
+    loadDbLookup("gate_entry_types", { force }),
+    loadDbLookup("gate_purposes", { force }),
+    loadDbLookup("gate_incident_types", { force })
+  ]);
+  GATE_ENTRY_TYPES = entryTypes || [];
+  GATE_PURPOSES = purposes || [];
+  GATE_INCIDENT_TYPES = incidentTypes || [];
+  GATE_ENTRY_TYPES.forEach(x => { if (x.code && x.label) ENTRY_LABELS[x.code] = x.label; });
+  GATE_PURPOSES.forEach(x => { if (x.code && x.label) PURPOSE_LABELS[x.code] = x.label; });
+  GATE_INCIDENT_TYPES.forEach(x => { if (x.code && x.label) INC_TYPE_LABELS[x.code] = x.label; });
+  syncSelectFromLookup($("#fVisitor [name=entry_type]"), GATE_ENTRY_TYPES);
+  syncSelectFromLookup($("#fVisitor [name=purpose]"), GATE_PURPOSES);
+  syncSelectFromLookup($("#fIncident [name=incident_type]"), GATE_INCIDENT_TYPES);
+}
+
+let activeGateLookupCfg = null;
+const GATE_LOOKUP_CONFIGS = {
+  gate_entry_types: {
+    title: "إضافة نوع حركة جديد عند البوابة",
+    inputLabel: "اسم نوع الحركة الجديد",
+    placeholder: "مثال: شاحنة صهريج / سيارة مصلحة...",
+    getItems: () => GATE_ENTRY_TYPES,
+    getSelect: () => $("#fVisitor [name=entry_type]")
+  },
+  gate_purposes: {
+    title: "إضافة غرض دخول / وجهة جديدة",
+    inputLabel: "الغرض من الدخول أو الوجهة",
+    placeholder: "مثال: تفريغ بذور / معاينة مخبرية...",
+    getItems: () => GATE_PURPOSES,
+    getSelect: () => $("#fVisitor [name=purpose]")
+  },
+  gate_incident_types: {
+    title: "إضافة نوع بلاغ أمني جديد",
+    inputLabel: "تسمية نوع البلاغ",
+    placeholder: "مثال: تأخر تفريغ / عطل ميزان...",
+    getItems: () => GATE_INCIDENT_TYPES,
+    getSelect: () => $("#fIncident [name=incident_type]")
+  }
+};
+
+function renderGateLookupChips() {
+  const listEl = $("#gateLookupList");
+  if (!listEl || !activeGateLookupCfg) return;
+  const items = activeGateLookupCfg.getItems() || [];
+  listEl.innerHTML = items.length
+    ? items.map(it => `<span class="lookup-chip">${esc(it.label || it.code)}</span>`).join("")
+    : `<span style="color:var(--mu);font-size:.82rem">لا توجد قيم بعد.</span>`;
+}
+
+function openGateLookupModal(tableName) {
+  const cfg = GATE_LOOKUP_CONFIGS[tableName];
+  if (!cfg) return;
+  activeGateLookupCfg = { tableName, ...cfg };
+  $("#gateLookupModalTitle").textContent = cfg.title;
+  $("#gateLookupInputLabel").textContent = cfg.inputLabel;
+  $("#gateLookupLabelInput").placeholder = cfg.placeholder;
+  $("#gateLookupLabelInput").value = "";
+  renderGateLookupChips();
+  $("#gateLookupModal").hidden = false;
+  requestAnimationFrame(() => $("#gateLookupLabelInput").focus());
+}
+
+$("#addEntryTypeBtn")?.addEventListener("click", () => openGateLookupModal("gate_entry_types"));
+$("#addPurposeBtn")?.addEventListener("click", () => openGateLookupModal("gate_purposes"));
+$("#addIncidentTypeBtn")?.addEventListener("click", () => openGateLookupModal("gate_incident_types"));
+$("#closeGateLookupModalBtn")?.addEventListener("click", () => { $("#gateLookupModal").hidden = true; });
+$("#cancelGateLookupBtn")?.addEventListener("click", () => { $("#gateLookupModal").hidden = true; });
+$("#gateLookupModal")?.addEventListener("click", e => {
+  if (e.target === $("#gateLookupModal")) $("#gateLookupModal").hidden = true;
+});
+
+$("#fGateLookup")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!activeGateLookupCfg) return;
+  const label = $("#gateLookupLabelInput").value.trim();
+  if (!label) return toast("أدخل التسمية الجديدة أولاً", 1);
+  const res = await addDbLookupItem(activeGateLookupCfg.tableName, { label });
+  if (!res.ok) return toast(res.error?.message || "تعذّر الحفظ في قاعدة البيانات", 1);
+  await loadGateLookups(false);
+  const sel = activeGateLookupCfg.getSelect();
+  if (sel && res.item?.code) sel.value = res.item.code;
+  renderGateLookupChips();
+  $("#gateLookupModal").hidden = true;
+  toast(res.remote ? `تمت إضافة «${label}» وحفظها في قاعدة البيانات ✓` : `تمت إضافة «${label}» (نفّذ supabase-ops.sql للمزامنة السحابية)`);
+});
 
 function renderVisitors() {
   const td = today();
@@ -949,11 +1327,11 @@ function renderVisitors() {
         ? `<b style="font-family:var(--font-mono)">${esc(v.truck_no)}</b>${watch ? ` <span class="tag-bad">(${watch.flag_level === "ban" ? "ممنوعة" : "مراقبة"})</span>` : ""}`
         : "—";
       return [
-        esc(ENTRY_LABELS[v.entry_type] || v.entry_type || "زائر"),
+        esc(ENTRY_LABELS[v.entry_type] || getLookupLabel(GATE_ENTRY_TYPES, v.entry_type, v.entry_type) || "زائر"),
         `<b>${esc(v.full_name)}</b>${v.note ? `<br><small style="color:var(--mu)">${esc(v.note)}</small>` : ""}`,
         plateHtml,
         `${esc(v.id_doc || "—")}<br><small>${esc(v.phone || "")}</small>`,
-        esc(v.purpose || "—"),
+        esc(PURPOSE_LABELS[v.purpose] || getLookupLabel(GATE_PURPOSES, v.purpose, v.purpose) || "—"),
         fmtDateTime(v.entered_at),
         isInside ? esc(formatDurationMinutes(v.entered_at, null)) : `${fmtDateTime(v.exited_at)}<br><small>${esc(formatDurationMinutes(v.entered_at, v.exited_at))}</small>`,
         isInside ? `<span class="tag-warn">داخل الموقع</span>` : `<span class="tag-ok">غادر ✓</span>`,
@@ -1029,7 +1407,7 @@ $("#visitorsTable").onclick = e => {
 $("#xVisitors").onclick = () => csv(
   "gate-visitors",
   ["النوع", "الاسم", "المركبة", "الوثيقة", "الهاتف", "الغرض", "الدخول", "الخروج", "الحالة", "الحارس"],
-  VISITORS.map(v => [ENTRY_LABELS[v.entry_type] || v.entry_type, v.full_name, v.truck_no || "", v.id_doc || "", v.phone || "", v.purpose || "", fmtDateTime(v.entered_at), fmtDateTime(v.exited_at), v.status === "inside" ? "داخل الموقع" : "غادر", v.guard_name || ""])
+  VISITORS.map(v => [ENTRY_LABELS[v.entry_type] || v.entry_type, v.full_name, v.truck_no || "", v.id_doc || "", v.phone || "", PURPOSE_LABELS[v.purpose] || v.purpose || "", fmtDateTime(v.entered_at), fmtDateTime(v.exited_at), v.status === "inside" ? "داخل الموقع" : "غادر", v.guard_name || ""])
 );
 
 // ===== Tab 3: Security Incidents, Watchlist & Shift Handover =====
@@ -1047,9 +1425,11 @@ $("#secSubTabs").onclick = e => {
   if (btn) switchSecPane(btn.dataset.secPane);
 };
 
-function openIncidentWith({ bonNo = "", truckNo = "", title = "" }) {
+function openIncidentWith({ incidentType = "", bonNo = "", truckNo = "", title = "" }) {
   if (typeof window.showAppTab === "function") window.showAppTab("security");
   switchSecPane("incidents");
+  const typeEl = $("#fIncident [name=incident_type]");
+  if (typeEl && incidentType) typeEl.value = incidentType;
   if ($("#incBonInput")) $("#incBonInput").value = bonNo || "";
   if ($("#incTruckInput")) $("#incTruckInput").value = truckNo || "";
   const titleEl = $("#fIncident [name=title]");

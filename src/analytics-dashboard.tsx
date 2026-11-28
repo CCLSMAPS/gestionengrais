@@ -13,6 +13,7 @@ import {
   Line,
   Pie,
   PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -23,13 +24,27 @@ import {
   aggregateCropInvoicesAndWithdrawals,
   computeStockValuationAndMonthly,
   computePerformanceKpis,
+  computeWarehouseStockCards,
+  computeWeeklyDeliveries,
   computeYoYProductComparison,
   type CropConsumptionItem,
   type StockValuationPoint,
+  type WarehouseStockCardItem,
+  type WarehouseStockCardsResult,
+  type WeeklyDeliveryPoint,
+  type WeeklyDeliveryResult,
   type YoYProductRow,
 } from "./analytics-aggregator";
 
-export type { CropConsumptionItem, StockValuationPoint, YoYProductRow };
+export type {
+  CropConsumptionItem,
+  StockValuationPoint,
+  WarehouseStockCardItem,
+  WarehouseStockCardsResult,
+  WeeklyDeliveryPoint,
+  WeeklyDeliveryResult,
+  YoYProductRow,
+};
 
 export interface CropConsumptionPayload {
   items: CropConsumptionItem[];
@@ -1823,16 +1838,347 @@ function YoYComparisonChart({ data }: { data: YoYChartPayload }) {
   );
 }
 
+interface WeeklyTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload?: WeeklyDeliveryPoint }>;
+  palette: Palette;
+  avgWeeklyQty: number;
+}
+
+function WeeklyTooltip({
+  active,
+  payload,
+  palette,
+  avgWeeklyQty,
+}: WeeklyTooltipProps) {
+  if (!active || !payload?.length || !payload[0]?.payload) return null;
+  const item = payload[0].payload;
+  const diffAvg = avgWeeklyQty > 0 ? ((item.withdrawnQty - avgWeeklyQty) / avgWeeklyQty) * 100 : 0;
+
+  return (
+    <div
+      dir="rtl"
+      style={{
+        backgroundColor: palette.card,
+        color: palette.text,
+        border: `1px solid ${item.isPeak ? palette.accent : palette.border}`,
+        borderRadius: "8px",
+        padding: "10px 13px",
+        boxShadow: "0 6px 18px rgba(0,0,0,0.14)",
+        fontSize: "0.86rem",
+        lineHeight: 1.65,
+        minWidth: "230px",
+      }}
+    >
+      <div
+        style={{
+          fontWeight: 700,
+          color: item.isPeak ? palette.accent : palette.primary,
+          marginBottom: "4px",
+        }}
+      >
+        {item.isPeak ? "★ ذروة التوزيع: " : "أسبوع: "}
+        {item.rangeLabel}
+      </div>
+      <div style={{ fontSize: "0.79rem", color: palette.muted, marginBottom: "4px" }}>
+        من {item.weekStart} إلى {item.weekEnd}
+      </div>
+      <div>
+        إجمالي الكمية المسلمة:{" "}
+        <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+          {formatNum(item.withdrawnQty)} قنطار
+        </strong>
+      </div>
+      {avgWeeklyQty > 0 && (
+        <div
+          style={{
+            color: diffAvg >= 0 ? palette.primary : palette.muted,
+            fontSize: "0.81rem",
+          }}
+        >
+          مقارنة بالمتوسط الأسبوعي: {diffAvg >= 0 ? "+" : ""}
+          {diffAvg.toFixed(1)}%
+        </div>
+      )}
+      <div style={{ color: palette.muted, fontSize: "0.81rem", marginTop: "3px" }}>
+        عمليات التسليم: <strong>{item.deliveryCount}</strong> · عدد الفلاحين:{" "}
+        <strong>{item.farmerCount}</strong>
+      </div>
+      <div style={{ color: palette.muted, fontSize: "0.8rem" }}>
+        السماد الأبرز تسليماً: <strong>{item.topProduct}</strong>
+      </div>
+    </div>
+  );
+}
+
+function WeeklyDeliveriesChart({ data }: { data: WeeklyDeliveryResult }) {
+  const { palette, isPhone } = useThemeAndViewport();
+  const [chartType, setChartType] = useState<"bar" | "area">("bar");
+
+  const items = data.items || [];
+  const totalDeliveredQty = Number(data.totalDeliveredQty || 0);
+  const avgWeeklyQty = Number(data.avgWeeklyQty || 0);
+  const peakQty = Number(data.peakQty || 0);
+  const peakRangeLabel = data.peakRangeLabel || "—";
+
+  if (!items.length) {
+    return (
+      <p className="empty-state">
+        لا توجد عمليات تسليم مسجلة للفلاحين لعرض التوزيع الأسبوعي حالياً.
+      </p>
+    );
+  }
+
+  const tiltLabels = isPhone || items.length > 7;
+
+  return (
+    <div>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "8px",
+          marginBottom: "12px",
+        }}
+      >
+        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="f"
+            aria-pressed={chartType === "bar"}
+            onClick={() => setChartType("bar")}
+          >
+            أعمدة التسليم الأسبوعي
+          </button>
+          <button
+            type="button"
+            className="f"
+            aria-pressed={chartType === "area"}
+            onClick={() => setChartType("area")}
+          >
+            منحنى ذروة التوزيع
+          </button>
+        </div>
+        <span style={{ color: palette.muted, fontSize: "0.83rem" }}>
+          الأسابيع: <strong>{items.length}</strong> · الإجمالي:{" "}
+          <strong>{formatNum(totalDeliveredQty)} قنطار</strong> · المتوسط:{" "}
+          <strong>{formatNum(avgWeeklyQty)} قنطار/أسبوع</strong>
+          {peakQty > 0 && (
+            <>
+              {" "}
+              ·{" "}
+              <strong style={{ color: palette.accent }}>
+                الذروة: {peakRangeLabel} ({formatNum(peakQty)} قنطار)
+              </strong>
+            </>
+          )}
+        </span>
+      </div>
+
+      <div
+        dir="ltr"
+        style={{
+          width: "100%",
+          height: isPhone ? 310 : 370,
+          fontFamily: '"IBM Plex Sans Arabic", sans-serif',
+        }}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          {chartType === "bar" ? (
+            <BarChart
+              data={items}
+              margin={{
+                top: 24,
+                right: isPhone ? 8 : 20,
+                left: isPhone ? 4 : 14,
+                bottom: tiltLabels ? 44 : 20,
+              }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke={palette.border}
+                vertical={false}
+              />
+              <XAxis
+                dataKey="label"
+                tick={{ fill: palette.text, fontSize: isPhone ? 10 : 11 }}
+                tickLine={false}
+                axisLine={{ stroke: palette.border }}
+                interval={items.length > 16 ? "preserveStartEnd" : 0}
+                angle={tiltLabels ? -28 : 0}
+                textAnchor={tiltLabels ? "end" : "middle"}
+                height={tiltLabels ? 68 : 42}
+              />
+              <YAxis
+                tick={{ fill: palette.muted, fontSize: isPhone ? 10 : 12 }}
+                tickLine={false}
+                axisLine={{ stroke: palette.border }}
+                tickFormatter={(v) => formatNum(Number(v))}
+                width={isPhone ? 52 : 70}
+              />
+              <Tooltip
+                cursor={{ fill: palette.border, opacity: 0.25 }}
+                content={
+                  <WeeklyTooltip palette={palette} avgWeeklyQty={avgWeeklyQty} />
+                }
+              />
+              <Legend
+                verticalAlign="top"
+                height={34}
+                wrapperStyle={{ fontSize: "12px" }}
+              />
+              {avgWeeklyQty > 0 && items.length > 1 && (
+                <ReferenceLine
+                  y={avgWeeklyQty}
+                  stroke={palette.bad}
+                  strokeDasharray="5 4"
+                  label={{
+                    value: `المتوسط: ${formatNum(avgWeeklyQty)}`,
+                    position: "insideTopRight",
+                    fill: palette.bad,
+                    fontSize: 11,
+                  }}
+                />
+              )}
+              <Bar
+                dataKey="withdrawnQty"
+                name="الكميات المسلمة أسبوعياً للفلاحين (قنطار)"
+                fill={palette.primary}
+                radius={[5, 5, 0, 0]}
+                maxBarSize={isPhone ? 26 : 44}
+              >
+                {items.map((entry, idx) => (
+                  <Cell
+                    key={entry.weekKey || idx}
+                    fill={entry.isPeak ? palette.accent : palette.primary}
+                  />
+                ))}
+                {items.length <= 14 && (
+                  <LabelList
+                    dataKey="withdrawnQty"
+                    position="top"
+                    fill={palette.text}
+                    fontSize={isPhone ? 9 : 11}
+                    formatter={(v: unknown) => formatNum(Number(v ?? 0))}
+                  />
+                )}
+              </Bar>
+            </BarChart>
+          ) : (
+            <AreaChart
+              data={items}
+              margin={{
+                top: 24,
+                right: isPhone ? 8 : 20,
+                left: isPhone ? 4 : 14,
+                bottom: tiltLabels ? 44 : 20,
+              }}
+            >
+              <defs>
+                <linearGradient id="weeklyDeliveryGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={palette.primary} stopOpacity={0.42} />
+                  <stop offset="95%" stopColor={palette.primary} stopOpacity={0.04} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke={palette.border}
+                vertical={false}
+              />
+              <XAxis
+                dataKey="label"
+                tick={{ fill: palette.text, fontSize: isPhone ? 10 : 11 }}
+                tickLine={false}
+                axisLine={{ stroke: palette.border }}
+                interval={items.length > 16 ? "preserveStartEnd" : 0}
+                angle={tiltLabels ? -28 : 0}
+                textAnchor={tiltLabels ? "end" : "middle"}
+                height={tiltLabels ? 68 : 42}
+              />
+              <YAxis
+                tick={{ fill: palette.muted, fontSize: isPhone ? 10 : 12 }}
+                tickLine={false}
+                axisLine={{ stroke: palette.border }}
+                tickFormatter={(v) => formatNum(Number(v))}
+                width={isPhone ? 52 : 70}
+              />
+              <Tooltip
+                content={
+                  <WeeklyTooltip palette={palette} avgWeeklyQty={avgWeeklyQty} />
+                }
+              />
+              <Legend
+                verticalAlign="top"
+                height={34}
+                wrapperStyle={{ fontSize: "12px" }}
+              />
+              {avgWeeklyQty > 0 && items.length > 1 && (
+                <ReferenceLine
+                  y={avgWeeklyQty}
+                  stroke={palette.bad}
+                  strokeDasharray="5 4"
+                  label={{
+                    value: `المتوسط: ${formatNum(avgWeeklyQty)}`,
+                    position: "insideTopRight",
+                    fill: palette.bad,
+                    fontSize: 11,
+                  }}
+                />
+              )}
+              <Area
+                type="monotone"
+                dataKey="withdrawnQty"
+                name="منحنى التسليمات الأسبوعية (قنطار)"
+                stroke={palette.primary}
+                strokeWidth={2.5}
+                fillOpacity={1}
+                fill="url(#weeklyDeliveryGrad)"
+                dot={(dotProps: {
+                  cx?: number;
+                  cy?: number;
+                  payload?: WeeklyDeliveryPoint;
+                  index?: number;
+                }) => {
+                  const { cx, cy, payload, index } = dotProps;
+                  if (cx == null || cy == null) return <g key={`empty-${index}`} />;
+                  const isPk = Boolean(payload?.isPeak);
+                  return (
+                    <circle
+                      key={`wk-dot-${payload?.weekKey || index}`}
+                      cx={cx}
+                      cy={cy}
+                      r={isPk ? 6 : 3.5}
+                      fill={isPk ? palette.accent : palette.primary}
+                      stroke={palette.card}
+                      strokeWidth={isPk ? 2 : 1.5}
+                    />
+                  );
+                }}
+                activeDot={{ r: 6, fill: palette.accent }}
+              />
+            </AreaChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
 declare global {
   interface Window {
     buildCropAnalytics?: typeof aggregateCropInvoicesAndWithdrawals;
     computeStockValuationAndMonthly?: typeof computeStockValuationAndMonthly;
     computePerformanceKpis?: typeof computePerformanceKpis;
+    computeWarehouseStockCards?: typeof computeWarehouseStockCards;
+    computeWeeklyDeliveries?: typeof computeWeeklyDeliveries;
     computeYoYProductComparison?: typeof computeYoYProductComparison;
     renderCropConsumptionChart?: (
       payload: CropConsumptionPayload | CropConsumptionItem[]
     ) => void;
     renderMonthlyReceiptsChart?: (payload: MonthlyReceiptsPayload) => void;
+    renderWeeklyDeliveriesChart?: (payload: WeeklyDeliveryResult) => void;
     renderRemainingStockChart?: (payload: RemainingStockPayload) => void;
     renderStockValuationChart?: (payload: StockValuationChartPayload) => void;
     renderYoYComparisonChart?: (payload: YoYChartPayload) => void;
@@ -1842,10 +2188,13 @@ declare global {
 window.buildCropAnalytics = aggregateCropInvoicesAndWithdrawals;
 window.computeStockValuationAndMonthly = computeStockValuationAndMonthly;
 window.computePerformanceKpis = computePerformanceKpis;
+window.computeWarehouseStockCards = computeWarehouseStockCards;
+window.computeWeeklyDeliveries = computeWeeklyDeliveries;
 window.computeYoYProductComparison = computeYoYProductComparison;
 
 let cropRoot: Root | null = null;
 let monthlyRoot: Root | null = null;
+let weeklyRoot: Root | null = null;
 let remainingRoot: Root | null = null;
 let valuationRoot: Root | null = null;
 let yoyRoot: Root | null = null;
@@ -1882,6 +2231,34 @@ window.renderMonthlyReceiptsChart = (payload: MonthlyReceiptsPayload) => {
   monthlyRoot.render(
     <MonthlyReceiptsChart
       data={payload && Array.isArray(payload.items) ? payload : { items: [], productKeys: [] }}
+    />
+  );
+};
+
+window.renderWeeklyDeliveriesChart = (payload: WeeklyDeliveryResult) => {
+  const container = document.getElementById("weekly-deliveries-chart-root");
+  if (!container) return;
+  if (!weeklyRoot) {
+    weeklyRoot = createRoot(container);
+  }
+  weeklyRoot.render(
+    <WeeklyDeliveriesChart
+      data={
+        payload && Array.isArray(payload.items)
+          ? payload
+          : {
+              items: [],
+              totalDeliveredQty: 0,
+              avgWeeklyQty: 0,
+              weeksCount: 0,
+              peakQty: 0,
+              peakWeekKey: "",
+              peakWeekLabel: "—",
+              peakRangeLabel: "—",
+              peakDeliveryCount: 0,
+              peakFarmerCount: 0,
+            }
+      }
     />
   );
 };
@@ -1932,3 +2309,4 @@ window.renderYoYComparisonChart = (payload: YoYChartPayload) => {
     />
   );
 };
+

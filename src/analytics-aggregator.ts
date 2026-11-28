@@ -832,13 +832,13 @@ export function computeYoYProductComparison(params: {
   };
 
   return [...map.values()]
-    .map((p) => {
-      const recA = Number(p.recA.toFixed(2));
-      const recB = Number(p.recB.toFixed(2));
-      const wA = Number(p.wA.toFixed(2));
-      const wB = Number(p.wB.toFixed(2));
+    .map((r) => {
+      const recA = Number(r.recA.toFixed(2));
+      const recB = Number(r.recB.toFixed(2));
+      const wA = Number(r.wA.toFixed(2));
+      const wB = Number(r.wB.toFixed(2));
       return {
-        product: p.label,
+        product: r.label,
         receivedA: recA,
         receivedB: recB,
         receivedDiff: Number((recB - recA).toFixed(2)),
@@ -856,4 +856,352 @@ export function computeYoYProductComparison(params: {
         Math.max(a.receivedB + a.withdrawnB, a.receivedA + a.withdrawnA)
     );
 }
+
+export interface WeeklyDeliveryPoint {
+  weekKey: string;
+  weekStart: string;
+  weekEnd: string;
+  label: string;
+  rangeLabel: string;
+  withdrawnQty: number;
+  deliveryCount: number;
+  farmerCount: number;
+  topProduct: string;
+  isPeak: boolean;
+}
+
+export interface WeeklyDeliveryResult {
+  items: WeeklyDeliveryPoint[];
+  totalDeliveredQty: number;
+  avgWeeklyQty: number;
+  weeksCount: number;
+  peakQty: number;
+  peakWeekKey: string;
+  peakWeekLabel: string;
+  peakRangeLabel: string;
+  peakDeliveryCount: number;
+  peakFarmerCount: number;
+}
+
+function getUtcWeekBounds(isoDate: string): {
+  weekStart: string;
+  weekEnd: string;
+  label: string;
+  rangeLabel: string;
+} | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || "").trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== mo - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  // Week starts on Sunday (getUTCDay() === 0) and ends on Saturday
+  const dayOfWeek = dt.getUTCDay();
+  const startDt = new Date(dt.getTime() - dayOfWeek * 86400000);
+  const endDt = new Date(startDt.getTime() + 6 * 86400000);
+  const fmtIso = (x: Date) => x.toISOString().slice(0, 10);
+  const fmtShort = (x: Date) =>
+    `${String(x.getUTCDate()).padStart(2, "0")}/${String(
+      x.getUTCMonth() + 1
+    ).padStart(2, "0")}`;
+  const weekStart = fmtIso(startDt);
+  const weekEnd = fmtIso(endDt);
+  return {
+    weekStart,
+    weekEnd,
+    label: `${fmtShort(startDt)}-${fmtShort(endDt)}`,
+    rangeLabel: `${fmtShort(startDt)} ← ${fmtShort(endDt)} (${weekStart.slice(0, 4)})`,
+  };
+}
+
+export function computeWeeklyDeliveries(params: {
+  withdrawals: WithdrawalLike[];
+  invoices?: InvoiceLike[];
+}): WeeklyDeliveryResult {
+  const { withdrawals = [], invoices = [] } = params;
+
+  const invById = new Map<string, InvoiceLike>();
+  invoices.forEach((inv) => {
+    if (inv?.id != null) invById.set(String(inv.id), inv);
+  });
+
+  interface WeekBucket {
+    weekStart: string;
+    weekEnd: string;
+    label: string;
+    rangeLabel: string;
+    withdrawnQty: number;
+    deliveryCount: number;
+    farmers: Set<string>;
+    productTotals: Map<string, number>;
+  }
+
+  const weekMap = new Map<string, WeekBucket>();
+
+  withdrawals.forEach((w) => {
+    const dateStr = String(w?.w_date || "").slice(0, 10);
+    const bounds = getUtcWeekBounds(dateStr);
+    if (!bounds) return;
+
+    const q = toFiniteNumber(w?.qty, true);
+    let bucket = weekMap.get(bounds.weekStart);
+    if (!bucket) {
+      bucket = {
+        weekStart: bounds.weekStart,
+        weekEnd: bounds.weekEnd,
+        label: bounds.label,
+        rangeLabel: bounds.rangeLabel,
+        withdrawnQty: 0,
+        deliveryCount: 0,
+        farmers: new Set<string>(),
+        productTotals: new Map<string, number>(),
+      };
+      weekMap.set(bounds.weekStart, bucket);
+    }
+
+    bucket.withdrawnQty += q;
+    bucket.deliveryCount += 1;
+
+    const ctx =
+      (w?.invoice_id != null ? invById.get(String(w.invoice_id)) : undefined) ||
+      w?.invoices;
+    const farmerKey =
+      normalizeTextKey(`${ctx?.client_name || ""} ${ctx?.farmer_name || ""}`) ||
+      normalizeTextKey(ctx?.farmer_card_no) ||
+      (w?.invoice_id != null ? `INV:${w.invoice_id}` : "");
+    if (farmerKey) bucket.farmers.add(farmerKey);
+
+    const prodName =
+      String(ctx?.product_name || w?.invoices?.products?.name || "غير محدد").trim() ||
+      "غير محدد";
+    if (q > 0) {
+      bucket.productTotals.set(
+        prodName,
+        (bucket.productTotals.get(prodName) || 0) + q
+      );
+    }
+  });
+
+  const sorted = [...weekMap.values()].sort((a, b) =>
+    a.weekStart.localeCompare(b.weekStart)
+  );
+
+  // Include year suffix on X-axis label if data spans multiple years
+  const distinctYears = new Set(sorted.map((b) => b.weekStart.slice(0, 4)));
+  const multiYear = distinctYears.size > 1;
+
+  let peakQty = 0;
+  sorted.forEach((b) => {
+    const q = Number(b.withdrawnQty.toFixed(2));
+    if (q > peakQty) peakQty = q;
+  });
+
+  const items: WeeklyDeliveryPoint[] = sorted.map((b) => {
+    const qty = Number(b.withdrawnQty.toFixed(2));
+    let topProduct = "—";
+    let topVal = -1;
+    b.productTotals.forEach((val, prod) => {
+      if (val > topVal) {
+        topVal = val;
+        topProduct = prod;
+      }
+    });
+    const label = multiYear ? `${b.label} (${b.weekStart.slice(2, 4)})` : b.label;
+    return {
+      weekKey: b.weekStart,
+      weekStart: b.weekStart,
+      weekEnd: b.weekEnd,
+      label,
+      rangeLabel: b.rangeLabel,
+      withdrawnQty: qty,
+      deliveryCount: b.deliveryCount,
+      farmerCount: b.farmers.size,
+      topProduct,
+      isPeak: peakQty > 0 && qty === peakQty,
+    };
+  });
+
+  const totalDeliveredQty = Number(
+    items.reduce((s, r) => s + r.withdrawnQty, 0).toFixed(2)
+  );
+  const weeksCount = items.length;
+  const avgWeeklyQty = weeksCount
+    ? Number((totalDeliveredQty / weeksCount).toFixed(2))
+    : 0;
+  const peakPoint = items.find((i) => i.isPeak) || null;
+
+  return {
+    items,
+    totalDeliveredQty,
+    avgWeeklyQty,
+    weeksCount,
+    peakQty: Number(peakQty.toFixed(2)),
+    peakWeekKey: peakPoint?.weekKey || "",
+    peakWeekLabel: peakPoint?.label || "—",
+    peakRangeLabel: peakPoint?.rangeLabel || "—",
+    peakDeliveryCount: peakPoint?.deliveryCount || 0,
+    peakFarmerCount: peakPoint?.farmerCount || 0,
+  };
+}
+
+export interface WarehouseStockProductBreakdown {
+  name: string;
+  balance: number;
+}
+
+export interface WarehouseStockCardItem {
+  wid: string;
+  warehouse: string;
+  totalBalance: number;
+  totalReceived: number;
+  totalWithdrawn: number;
+  productsCount: number;
+  activeProductsCount: number;
+  lowStockCount: number;
+  sharePct: number;
+  status: "healthy" | "low" | "empty";
+  topProducts: WarehouseStockProductBreakdown[];
+}
+
+export interface WarehouseStockCardsResult {
+  items: WarehouseStockCardItem[];
+  totalBalanceAll: number;
+  warehousesCount: number;
+}
+
+export function computeWarehouseStockCards(params: {
+  stockRows: StockRowLike[];
+  warehouses?: Array<{ id?: string | number; name?: string }>;
+  threshold?: number;
+  productFilter?: string;
+}): WarehouseStockCardsResult {
+  const {
+    stockRows = [],
+    warehouses = [],
+    threshold = 5,
+    productFilter = "",
+  } = params;
+
+  const whNameById = new Map<string, string>();
+  warehouses.forEach((w) => {
+    if (w?.id != null && w?.name) {
+      whNameById.set(String(w.id), String(w.name).trim());
+    }
+  });
+
+  const fProd = String(productFilter || "").trim();
+
+  interface WhAcc {
+    wid: string;
+    warehouse: string;
+    totalBalance: number;
+    totalReceived: number;
+    totalWithdrawn: number;
+    lowStockCount: number;
+    products: Map<string, number>;
+  }
+
+  const map = new Map<string, WhAcc>();
+
+  stockRows.forEach((r) => {
+    const pName = String(r?.name || "غير محدد").trim() || "غير محدد";
+    if (fProd && pName !== fProd) return;
+
+    const wid = r?.wid != null ? String(r.wid).trim() : "";
+    const whName =
+      String(r?.warehouse || "").trim() ||
+      (wid ? whNameById.get(wid) : "") ||
+      "المخزن الرئيسي";
+    const key = wid ? `id:${wid}` : `name:${normalizeTextKey(whName)}`;
+
+    let acc = map.get(key);
+    if (!acc) {
+      acc = {
+        wid,
+        warehouse: whName,
+        totalBalance: 0,
+        totalReceived: 0,
+        totalWithdrawn: 0,
+        lowStockCount: 0,
+        products: new Map<string, number>(),
+      };
+      map.set(key, acc);
+    }
+
+    const bal = toFiniteNumber(r?.balance, false);
+    const rec = toFiniteNumber(r?.received, true);
+    const wth = toFiniteNumber(r?.withdrawn, true);
+
+    acc.totalBalance += bal;
+    acc.totalReceived += rec;
+    acc.totalWithdrawn += wth;
+    if (bal < threshold) acc.lowStockCount += 1;
+
+    acc.products.set(pName, Number(((acc.products.get(pName) || 0) + bal).toFixed(2)));
+  });
+
+  const rawItems = [...map.values()].map((acc) => {
+    const totalBalance = Number(acc.totalBalance.toFixed(2));
+    const totalReceived = Number(acc.totalReceived.toFixed(2));
+    const totalWithdrawn = Number(acc.totalWithdrawn.toFixed(2));
+    const topProducts = [...acc.products.entries()]
+      .map(([name, balance]) => ({ name, balance: Number(balance.toFixed(2)) }))
+      .filter((p) => p.balance > 0)
+      .sort((a, b) => b.balance - a.balance)
+      .slice(0, 3);
+    const activeProductsCount = [...acc.products.values()].filter((v) => v > 0).length;
+    const status: "healthy" | "low" | "empty" =
+      totalBalance <= 0
+        ? "empty"
+        : acc.lowStockCount > 0 || totalBalance < threshold
+        ? "low"
+        : "healthy";
+
+    return {
+      wid: acc.wid,
+      warehouse: acc.warehouse,
+      totalBalance,
+      totalReceived,
+      totalWithdrawn,
+      productsCount: acc.products.size,
+      activeProductsCount,
+      lowStockCount: acc.lowStockCount,
+      sharePct: 0,
+      status,
+      topProducts,
+    };
+  });
+
+  rawItems.sort(
+    (a, b) =>
+      b.totalBalance - a.totalBalance ||
+      a.warehouse.localeCompare(b.warehouse, "ar")
+  );
+
+  const totalBalanceAll = Number(
+    rawItems.reduce((s, r) => s + Math.max(0, r.totalBalance), 0).toFixed(2)
+  );
+
+  const items: WarehouseStockCardItem[] = rawItems.map((r) => ({
+    ...r,
+    sharePct:
+      totalBalanceAll > 0 && r.totalBalance > 0
+        ? Number(((r.totalBalance / totalBalanceAll) * 100).toFixed(1))
+        : 0,
+  }));
+
+  return {
+    items,
+    totalBalanceAll,
+    warehousesCount: items.length,
+  };
+}
+
 

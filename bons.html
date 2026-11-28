@@ -347,7 +347,11 @@ $("#bonPhotoInput")?.addEventListener("change", async e => {
     toast(err?.message || "تعذّر معالجة صورة الشاحنة", 1);
   }
 });
-$("#clearBonPhotoBtn")?.addEventListener("click", () => {
+$("#clearBonPhotoBtn")?.addEventListener("click", async () => {
+  if (pendingTruckPhoto) {
+    const ok = await confirmDelete("إزالة صورة دليل التحميل المرفقة؟", { confirmLabel: "إزالة الصورة" });
+    if (!ok) return;
+  }
   setPendingTruckPhoto("", "");
   toast("تمت إزالة الصورة المرفقة");
 });
@@ -435,6 +439,65 @@ async function checkBonInvoiceRemaining(rawInvNo, formLines, editingBonNo = "") 
   }
 }
 
+let BON_PRODUCTS = [];
+function getBonProdUnitMeta(prodName) {
+  const key = String(prodName || "").trim().toUpperCase();
+  const match = BON_PRODUCTS.find(p => String(p.name || "").trim().toUpperCase() === key);
+  if (typeof getProductUnitMeta === "function") {
+    return getProductUnitMeta(match || prodName);
+  }
+  return { bag_weight_kg: 50, default_unit: "qtx" };
+}
+function syncBonLineUnitUI(lineEl, forceDefault = false, forceUnit = null) {
+  if (!lineEl) return;
+  const pVal = lineEl.querySelector("[data-d]")?.value || "";
+  const unitSel = lineEl.querySelector("[data-unit]");
+  const qInp = lineEl.querySelector("[data-q]");
+  const hintEl = lineEl.querySelector("[data-unit-hint]");
+  const meta = getBonProdUnitMeta(pVal);
+  if (unitSel && typeof unitSelectOptionsHtml === "function") {
+    const chosen = forceUnit || (forceDefault ? meta.default_unit : (unitSel.value || meta.default_unit));
+    unitSel.innerHTML = unitSelectOptionsHtml(chosen, meta.bag_weight_kg);
+  }
+  if (!hintEl) return;
+  const rawStr = String(qInp?.value ?? "").trim();
+  if (!rawStr) {
+    hintEl.classList.remove("is-err");
+    hintEl.textContent = meta.bag_weight_kg > 0
+      ? `وزن الكيس: ${n(meta.bag_weight_kg)} كغ (1 قنطار = ${n(100 / meta.bag_weight_kg)} كيس)`
+      : "صنف سائب بدون أكياس (قنطار / طن)";
+    return;
+  }
+  const conv = typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: rawStr, fromUnit: unitSel?.value || "qtx", bagWeightKg: meta.bag_weight_kg })
+    : { valid: true, qtx: Number(rawStr || 0) };
+  if (!conv.valid) {
+    hintEl.classList.add("is-err");
+    hintEl.textContent = conv.error || "كمية غير صالحة";
+  } else {
+    hintEl.classList.remove("is-err");
+    const eq = typeof formatUnitEquivalents === "function"
+      ? formatUnitEquivalents({ qtx: conv.qtx, bagWeightKg: meta.bag_weight_kg })
+      : `${n(conv.qtx)} قنطار`;
+    hintEl.textContent = `المعادل: ${eq} · يُحفظ: ${n(conv.qtx)} قنطار`;
+  }
+}
+function getBonLineParsed(el) {
+  const designation = el.querySelector("[data-d]")?.value.trim().toUpperCase() || "";
+  const rawQty = el.querySelector("[data-q]")?.value;
+  const unitVal = el.querySelector("[data-unit]")?.value || "qtx";
+  const meta = getBonProdUnitMeta(designation);
+  const conv = typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: rawQty, fromUnit: unitVal, bagWeightKg: meta.bag_weight_kg })
+    : { valid: true, qtx: Number(rawQty) };
+  return {
+    designation,
+    qty: conv.valid ? conv.qtx : 0,
+    valid: conv.valid,
+    error: conv.error || ""
+  };
+}
+
 function addBonLine(init) {
   if ($("#bonLines").children.length >= 4) return toast("الحد الأقصى 4 مواد في الإذن الواحد", 1);
   const idx = $("#bonLines").children.length + 1;
@@ -442,14 +505,41 @@ function addBonLine(init) {
   d.className = "bline";
   d.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;align-items:end;border:1px solid var(--bd);border-radius:8px;padding:8px";
   d.innerHTML = `<label>المادة (${idx}) (Désignation)<input data-d list="bpl" required autocomplete="off" value="${esc(init?.designation || "")}" placeholder="KSC SULFACID..."></label>
-    <label>الكمية (Quantité)<input data-q type="number" step="any" min="0" required value="${esc(init?.qty || "")}"></label>
+    <label>الكمية (Quantité)
+      <div class="unit-qty-row">
+        <input data-q type="number" step="any" min="0" required value="${esc(init?.qty || "")}">
+        <select data-unit></select>
+      </div>
+      <small data-unit-hint class="unit-hint"></small>
+    </label>
     <button type="button" class="f" data-x>حذف</button>`;
   $("#bonLines").append(d);
+  if (init && (init.qty != null && init.qty !== "")) d.dataset.unitManual = "1";
+  syncBonLineUnitUI(d, !init, init ? "qtx" : null);
+  d.querySelector("[data-d]").addEventListener("input", () => syncBonLineUnitUI(d, !d.dataset.unitManual));
+  d.querySelector("[data-q]").addEventListener("input", () => syncBonLineUnitUI(d, false));
+  d.querySelector("[data-unit]").addEventListener("change", () => {
+    d.dataset.unitManual = "1";
+    syncBonLineUnitUI(d, false);
+    triggerBonInvCheck();
+  });
 }
 
 $("#addBonLine").onclick = () => addBonLine();
-$("#bonLines").onclick = e => {
-  if (e.target.matches("[data-x]") && $("#bonLines").children.length > 1) e.target.closest(".bline").remove();
+$("#bonLines").onclick = async e => {
+  if (!e.target.matches("[data-x]")) return;
+  if ($("#bonLines").children.length <= 1) return toast("يجب الإبقاء على مادة واحدة على الأقل في الإذن", 1);
+  const line = e.target.closest(".bline");
+  const dVal = line?.querySelector("[data-d]")?.value?.trim() || "";
+  const qVal = line?.querySelector("[data-q]")?.value?.trim() || "";
+  if (dVal || qVal) {
+    const ok = await confirmDelete("حذف هذه المادة من إذن الخروج؟", {
+      details: `${dVal || "مادة"} ${qVal ? `(${qVal})` : ""}`.trim(),
+      confirmLabel: "حذف السطر"
+    });
+    if (!ok) return;
+  }
+  line?.remove();
 };
 
 function syncBonLists() {
@@ -459,10 +549,14 @@ function syncBonLists() {
     ...dossiers.map(d => d.farmer_name)
   ].filter(Boolean))];
   const zones = [...new Set([
+    ...(window.__DB_BON_ZONES || []).map(z => z.name),
     ...BONS.map(b => b.zone),
     ...dossiers.map(d => d.zone)
   ].filter(Boolean))];
-  const prods = [...new Set(BONS.map(b => b.designation).filter(Boolean))];
+  const prods = [...new Set([
+    ...BON_PRODUCTS.map(p => p.name),
+    ...BONS.map(b => b.designation)
+  ].filter(Boolean))];
   let regDrivers = [];
   try { regDrivers = JSON.parse(localStorage.getItem("ccls_drivers_registry_v1") || "[]") || []; } catch (_) {}
   const drivers = [...new Set([
@@ -489,6 +583,18 @@ function suggestNextBon() {
 async function loadBons() {
   BONS = readLocalBons();
   hasRemoteBons = false;
+  if (typeof loadDbLookup === "function") {
+    try { window.__DB_BON_ZONES = await loadDbLookup("agricultural_zones", { force: true }); } catch (_) {}
+  }
+  try {
+    let pRes = await sb.from("products").select("id,name,bag_weight_kg,default_unit").order("name");
+    if (pRes.error) pRes = await sb.from("products").select("id,name").order("name");
+    if (!pRes.error && Array.isArray(pRes.data)) {
+      BON_PRODUCTS = pRes.data;
+      if (typeof saveProductUnitsMap === "function") saveProductUnitsMap(BON_PRODUCTS);
+      document.querySelectorAll("#bonLines .bline").forEach(el => syncBonLineUnitUI(el, !el.dataset.unitManual));
+    }
+  } catch (_) {}
   try {
     const { data, error } = await sb.from("bon_sorties").select("*").order("id", { ascending: true });
     if (!error && Array.isArray(data)) {
@@ -528,6 +634,7 @@ async function loadBons() {
   }
   syncBonLists();
   renderEtat();
+  await loadGateChecksFromDb();
   renderGateLog();
   syncPublicBonRegistry(BONS);
   if (!editingOriginalBonNo) {
@@ -578,6 +685,11 @@ function renderEtat() {
             <span>عرض الدليل</span>
           </button>`
         : `<span style="color:var(--mu);font-size:.8rem">بدون صورة</span>`;
+      const delKey = b.id != null && String(b.id) !== "" ? String(b.id) : `row:${BONS.indexOf(b)}`;
+      const pMeta = getBonProdUnitMeta(b.designation || "");
+      const eq = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: b.qty, bagWeightKg: pMeta.bag_weight_kg, excludeUnit: "qtx" })
+        : "";
       return [
         `<b>${esc(b.bon_no)}</b>`,
         esc(b.invoice_no || "-"),
@@ -585,7 +697,7 @@ function renderEtat() {
         esc(b.farmer_name),
         esc(b.carte_fellah || "-"),
         esc(b.designation),
-        `<b>${n(b.qty)}</b>`,
+        `<div><b>${n(b.qty)}</b> قنطار</div>${eq ? `<small class="unit-sub">${esc(eq)}</small>` : ""}`,
         esc(b.driver_name || "-"),
         esc(b.truck_no || "-"),
         esc(b.zone || "-"),
@@ -593,7 +705,7 @@ function renderEtat() {
         `<div class="action-group">
           <button type="button" class="f" data-edit-bon="${esc(b.bon_no)}">تعديل</button>
           <button type="button" class="f" data-bon="${esc(b.bon_no)}">طباعة الإذن</button>
-          <button type="button" class="f btn-danger" data-del="${esc(b.id || "")}">حذف</button>
+          <button type="button" class="f btn-danger" data-del="${esc(delKey)}">حذف</button>
         </div>`
       ];
     })
@@ -841,10 +953,7 @@ $("#cancelBonEdit").onclick = cancelBonEdit;
 const triggerBonInvCheck = () => {
   clearTimeout(bonInvTimer);
   bonInvTimer = setTimeout(() => {
-    const lines = [...$("#bonLines").children].map(el => ({
-      designation: el.querySelector("[data-d]")?.value.trim().toUpperCase() || "",
-      qty: Number(el.querySelector("[data-q]")?.value || 0)
-    }));
+    const lines = [...$("#bonLines").children].map(getBonLineParsed);
     checkBonInvoiceRemaining($("#fb [name=invoice_no]")?.value, lines, editingOriginalBonNo);
   }, 220);
 };
@@ -886,10 +995,12 @@ function isMissingPhotoColumnError(err) {
 $("#fb").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  const lines = [...$("#bonLines").children].map(el => ({
-    designation: el.querySelector("[data-d]").value.trim().toUpperCase(),
-    qty: Number(el.querySelector("[data-q]").value)
-  }));
+  const parsedLines = [...$("#bonLines").children].map(getBonLineParsed);
+  const badUnitLine = parsedLines.find(ln => !ln.valid);
+  if (badUnitLine) {
+    return toast(badUnitLine.error || "أدخل كمية صالحة", 1);
+  }
+  const lines = parsedLines.map(({ designation, qty }) => ({ designation, qty }));
   if (!lines.length || lines.some(ln => !ln.designation || !Number.isFinite(ln.qty) || ln.qty <= 0)) {
     return toast("يرجى إدخال اسم المادة وكمية صالحة أكبر من الصفر", 1);
   }
@@ -1018,10 +1129,12 @@ $("#fb").onsubmit = async e => {
 
 $("#previewBonBtn").onclick = async () => {
   const f = Object.fromEntries(new FormData($("#fb")));
-  const lines = [...$("#bonLines").children].map(el => ({
-    designation: el.querySelector("[data-d]").value.trim().toUpperCase(),
-    qty: Number(el.querySelector("[data-q]").value || 0)
-  })).filter(x => x.designation || x.qty);
+  const parsed = [...$("#bonLines").children].map(getBonLineParsed);
+  const bad = parsed.find(x => !x.valid);
+  if (bad) return toast(bad.error || "أدخل كمية صالحة", 1);
+  const lines = parsed
+    .map(({ designation, qty }) => ({ designation, qty }))
+    .filter(x => x.designation || x.qty);
   if (!f.farmer_name && !f.bon_no) return toast("أدخل رقم الإذن واسم الفلاح أولاً", 1);
   await renderBonPreview({
     ...f,
@@ -1197,6 +1310,8 @@ $("#printEtatBtn").onclick = async () => {
   }
 };
 
+let gateVerifyBusy = false;
+
 function readGateChecks() {
   try {
     const raw = localStorage.getItem(GATE_CHECKS_KEY);
@@ -1210,8 +1325,65 @@ function readGateChecks() {
 
 function writeGateChecks(rows) {
   try {
-    localStorage.setItem(GATE_CHECKS_KEY, JSON.stringify((rows || []).slice(-200)));
+    localStorage.setItem(GATE_CHECKS_KEY, JSON.stringify((rows || []).slice(-300)));
   } catch (_) {}
+}
+
+async function loadGateChecksFromDb() {
+  try {
+    const { data, error } = await sb
+      .from("gate_verifications")
+      .select("*")
+      .order("verified_at", { ascending: false })
+      .limit(300);
+    if (!error && Array.isArray(data)) {
+      if (data.length) {
+        writeGateChecks([...data].reverse());
+      }
+    }
+  } catch (_) {}
+}
+
+async function findExistingGateVerification(bonNo) {
+  const cleanNo = String(bonNo || "").trim();
+  const key = cleanNo.toLowerCase();
+  let remoteRows = [];
+
+  if (key) {
+    try {
+      const { data, error } = await sb
+        .from("gate_verifications")
+        .select("*")
+        .ilike("bon_no", cleanNo)
+        .order("verified_at", { ascending: false })
+        .limit(20);
+      if (!error && Array.isArray(data)) {
+        remoteRows = data.filter(x => String(x.bon_no || "").trim().toLowerCase() === key);
+        if (remoteRows.length) {
+          const checks = readGateChecks();
+          let changed = false;
+          remoteRows.forEach(r => {
+            if (!checks.some(c => String(c.id || "") === String(r.id))) {
+              checks.push(r);
+              changed = true;
+            }
+          });
+          if (changed) {
+            checks.sort((a, b) => String(a.verified_at || "").localeCompare(String(b.verified_at || "")));
+            writeGateChecks(checks);
+            renderGateLog();
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  const localRows = [...readGateChecks()]
+    .filter(x => String(x.bon_no || "").trim().toLowerCase() === key)
+    .sort((a, b) => String(b.verified_at || "").localeCompare(String(a.verified_at || "")));
+  const combined = remoteRows.length ? remoteRows : localRows;
+  const existingAllowed = combined.find(x => (x.decision || "allowed") !== "blocked") || null;
+  return { existingAllowed, existingAny: combined[0] || null };
 }
 
 function renderGateLog() {
@@ -1227,7 +1399,9 @@ function renderGateLog() {
       `<b>${n(x.total_qty || 0)}</b>`,
       esc(x.verified_at_label || x.verified_at || "-"),
       esc(x.verified_by || "-"),
-      `<span style="color:var(--pr);font-weight:700">تم تأكيد الخروج ✓</span>`,
+      x.decision === "blocked"
+        ? `<span class="tag-bad">مرفوض / موقوف ✕</span>`
+        : `<span style="color:var(--pr);font-weight:700">تم تأكيد الخروج ✓</span>`,
       `<button type="button" class="f" data-recheck-bon="${esc(x.bon_no)}">فحص</button>`
     ])
   );
@@ -1292,7 +1466,7 @@ async function verifyBonCode(rawInput) {
   const h = lines[0];
   lastVerifiedBonNo = String(h.bon_no);
   const totalQty = lines.reduce((s, r) => s + Number(r.qty || 0), 0);
-  const prevExit = [...readGateChecks()].reverse().find(x => String(x.bon_no).trim().toLowerCase() === String(h.bon_no).trim().toLowerCase());
+  const { existingAllowed: prevExit } = await findExistingGateVerification(h.bon_no);
   const dt = h.sortie_date ? h.sortie_date.split("-").reverse().join("/") : "—";
   const gatePhoto = getBonPhotoEntry(h.bon_no, lines);
 
@@ -1303,12 +1477,12 @@ async function verifyBonCode(rawInput) {
       <td><b>${n(ln.qty)}</b></td>
     </tr>`).join("");
 
-  const cardClass = prevExit ? "verify-card verify-warn" : "verify-card verify-valid";
+  const cardClass = prevExit ? "verify-card verify-bad" : "verify-card verify-valid";
   const statusHeadline = prevExit
-    ? `⚠ تنبيه: تم تسجيل خروج الإذن رقم ${esc(h.bon_no)} عند البوابة مسبقاً!`
+    ? `⛔ تم إدخال الإذن رقم ${esc(h.bon_no)} مسبقاً في قاعدة البيانات — لا يُعاد إدخاله!`
     : `✓ إذن خروج صالح ومعتمد — مسموح بالعبور (N° ${esc(h.bon_no)})`;
   const statusSub = prevExit
-    ? `<div class="field-alert field-alert-warn" style="margin-bottom:10px">تم مسح وتأكيد خروج هذا الإذن سابقاً بتاريخ <b>${esc(prevExit.verified_at_label || prevExit.verified_at)}</b> بواسطة <b>${esc(prevExit.verified_by || "مراقب البوابة")}</b>. تحقق من عدم تكرار نفس الوثيقة.</div>`
+    ? `<div class="field-alert field-alert-bad" style="margin-bottom:10px">تم مسح وتأكيد خروج هذا الإذن وإدخاله في قاعدة البيانات مسبقاً بتاريخ <b>${esc(prevExit.verified_at_label || prevExit.verified_at)}</b> بواسطة <b>${esc(prevExit.verified_by || "مراقب البوابة")}</b>. يمنع إعادة إدخال نفس الإذن مرة أخرى.</div>`
     : "";
 
   const gatePhotoHtml = gatePhoto.photo
@@ -1326,7 +1500,7 @@ async function verifyBonCode(rawInput) {
   box.innerHTML = `
     <div class="${cardClass}">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-        <strong style="font-size:1.06rem;color:${prevExit ? "var(--ac)" : "var(--pr)"}">${statusHeadline}</strong>
+        <strong style="font-size:1.06rem;color:${prevExit ? "var(--bad)" : "var(--pr)"}">${statusHeadline}</strong>
         <span style="font-family:var(--font-mono);font-size:.86rem;font-weight:700">BON N° ${esc(h.bon_no)}</span>
       </div>
       ${statusSub}
@@ -1354,9 +1528,9 @@ async function verifyBonCode(rawInput) {
         </table>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="p" id="confirmGateExitBtn">
-          ${prevExit ? "تسجيل تحقق/عبور إضافي عند البوابة" : "تأكيد خروج الشاحنة من البوابة ✓"}
-        </button>
+        ${prevExit
+          ? `<button type="button" class="f" id="confirmGateExitBtn" disabled title="تم إدخاله مسبقاً في قاعدة البيانات">تم إدخاله مسبقاً (لا يُعاد إدخاله)</button>`
+          : `<button type="button" class="p" id="confirmGateExitBtn">تأكيد خروج الشاحنة من البوابة ✓</button>`}
         <button type="button" class="f" data-bon="${esc(h.bon_no)}" id="previewVerifiedBonBtn">عرض / طباعة الإذن</button>
       </div>
     </div>`;
@@ -1365,26 +1539,65 @@ async function verifyBonCode(rawInput) {
   $("#verifyGatePhotoImg")?.addEventListener("click", () => openBonPhotoModal(h.bon_no));
 
   const confirmBtn = $("#confirmGateExitBtn");
-  if (confirmBtn) {
-    confirmBtn.onclick = () => {
-      const checks = readGateChecks();
-      const nowLabel = new Date().toLocaleString("fr-FR", {
-        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
-      });
-      checks.push({
-        bon_no: String(h.bon_no),
-        farmer_name: h.farmer_name || "",
-        driver_name: h.driver_name || "",
-        truck_no: h.truck_no || "",
-        total_qty: totalQty,
-        verified_at: new Date().toISOString(),
-        verified_at_label: nowLabel,
-        verified_by: ME?.full_name || ME?.email || "مراقب البوابة"
-      });
-      writeGateChecks(checks);
-      renderGateLog();
-      verifyBonCode(h.bon_no);
-      toast(`تم تأكيد خروج الإذن رقم ${h.bon_no} عند بوابة المخزن ✓`);
+  if (confirmBtn && !prevExit) {
+    confirmBtn.onclick = async () => {
+      if (gateVerifyBusy) return;
+      gateVerifyBusy = true;
+      confirmBtn.disabled = true;
+      try {
+        const cleanBon = String(h.bon_no || "").trim();
+        const { existingAllowed } = await findExistingGateVerification(cleanBon);
+        if (existingAllowed) {
+          toast(`الإذن رقم ${cleanBon} تم إدخاله مسبقاً في قاعدة البيانات ولا يمكن إعادة إدخاله`, 1);
+          await verifyBonCode(cleanBon);
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const nowLabel = new Date(nowIso).toLocaleString("fr-FR", {
+          year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+        });
+        const rec = {
+          bon_no: cleanBon,
+          farmer_name: h.farmer_name || "",
+          driver_name: h.driver_name || "",
+          truck_no: h.truck_no || "",
+          total_qty: totalQty,
+          decision: "allowed",
+          verified_at: nowIso,
+          verified_at_label: nowLabel,
+          verified_by: ME?.full_name || ME?.email || "مراقب البوابة"
+        };
+
+        let savedRow = { id: `local-${Date.now()}`, ...rec };
+        try {
+          const { data, error } = await sb.from("gate_verifications").insert(rec).select().single();
+          if (error) {
+            const msg = String(error.message || "");
+            if (error.code === "23505" || /مسبقاً|duplicate/i.test(msg)) {
+              await findExistingGateVerification(cleanBon);
+              toast(`الإذن رقم ${cleanBon} تم إدخاله مسبقاً في قاعدة البيانات ولا يمكن إعادة إدخاله`, 1);
+              await verifyBonCode(cleanBon);
+              return;
+            }
+            if (!/does not exist|relation|PGRST205/i.test(msg)) {
+              toast("تعذّر الحفظ في قاعدة البيانات: " + msg, 1);
+              return;
+            }
+          } else if (data) {
+            savedRow = data;
+          }
+        } catch (_) {}
+
+        const checks = readGateChecks();
+        checks.push(savedRow);
+        writeGateChecks(checks);
+        renderGateLog();
+        await verifyBonCode(cleanBon);
+        toast(`تم تأكيد خروج الإذن رقم ${cleanBon} عند بوابة المخزن ✓`);
+      } finally {
+        gateVerifyBusy = false;
+      }
     };
   }
   const prevBtn = $("#previewVerifiedBonBtn");
@@ -1503,8 +1716,14 @@ $("#verifyLogTable").onclick = e => {
   if (btn) verifyBonCode(btn.dataset.recheckBon);
 };
 
-$("#clearGateLogBtn").onclick = () => {
-  if (!confirm("مسح سجل التحقق المحلي لبوابة المخزن؟")) return;
+$("#clearGateLogBtn").onclick = async () => {
+  const ok = await confirmAction({
+    title: "مسح السجل المحلي",
+    message: "مسح سجل التحقق المحلي لبوابة المخزن؟",
+    confirmLabel: "تأكيد المسح",
+    danger: true
+  });
+  if (!ok) return;
   writeGateChecks([]);
   renderGateLog();
   toast("تم مسح سجل البوابة المحلي");
@@ -1528,24 +1747,36 @@ $("#bT").onclick = async e => {
   }
   const delBtn = e.target.closest("[data-del]");
   if (delBtn) {
-    const id = delBtn.dataset.del;
-    const target = BONS.find(x => String(x.id) === String(id));
-    if (!target || !confirm("نقل هذا السطر من سجل الخروج إلى سلة المحذوفات؟")) return;
-    const res = await softDeleteItem({
-      entityType: "إذن خروج",
-      tableName: "bon_sorties",
-      entityLabel: `إذن ${target.bon_no} — ${target.designation} (${n(target.qty)})`,
-      originalId: id,
-      payload: target,
-      localOnly: !(hasRemoteBons && id)
+    const key = delBtn.dataset.del || "";
+    const target = key.startsWith("row:")
+      ? BONS[Number(key.slice(4))]
+      : BONS.find(x => String(x.id ?? "") === String(key));
+    if (!target) return toast("تعذّر تحديد السطر المطلوب حذفه", 1);
+    const ok = await confirmDelete("نقل هذا السطر من سجل الخروج إلى سلة المحذوفات؟", {
+      details: `إذن رقم ${target.bon_no} — ${target.designation} (${n(target.qty)})`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    BONS = BONS.filter(x => String(x.id) !== String(id));
-    writeLocalBons(BONS);
-    syncPublicBonRegistry(BONS);
-    syncBonLists();
-    renderEtat();
-    toast("تم نقل الإذن إلى سلة المحذوفات");
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const hasDbId = target.id != null && String(target.id) !== "" && !String(target.id).startsWith("local-");
+      const res = await softDeleteItem({
+        entityType: "إذن خروج",
+        tableName: "bon_sorties",
+        entityLabel: `إذن ${target.bon_no} — ${target.designation} (${n(target.qty)})`,
+        originalId: hasDbId ? target.id : target.bon_no,
+        payload: target,
+        localOnly: !(hasRemoteBons && hasDbId)
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      BONS = BONS.filter(x => x !== target && (x.id == null || String(x.id) !== String(target.id)));
+      writeLocalBons(BONS);
+      syncPublicBonRegistry(BONS);
+      syncBonLists();
+      renderEtat();
+      toast("تم نقل الإذن إلى سلة المحذوفات");
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 

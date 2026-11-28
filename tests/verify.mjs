@@ -646,4 +646,584 @@ assert.equal(commonSandbox.hasPageAccess(["rbac:v2", "page:gate"], "gate.html"),
 assert.equal(commonSandbox.hasPageAccess(["rbac:v2", "page:gate"], "index.html"), false);
 assert.equal(commonSandbox.hasPageAccess(["rbac:v2", "page:gate"], "bons.html"), false);
 
-console.log(`ALL ${htmlPages.length} PAGES, BUNDLES, MANIFEST, AGGREGATOR, RBAC, SETTINGS, QR-BON, OPS-SUITE, 9-PRO-FEATURES, PHOTO-PROOF, LOSS-TOLERANCE, AND SECURITY CHECKS PASSED`);
+// Duplicate gate verification prevention
+assert.match(opsSql, /prevent_duplicate_gate_verification/);
+assert.match(opsSql, /trg_prevent_duplicate_gate_verification/);
+assert.match(gateHtml, /findExistingGateVerificationInDb/);
+assert.doesNotMatch(gateHtml, /تسجيل عبور إضافي عند البوابة/);
+assert.match(bonsHtml, /findExistingGateVerification/);
+assert.doesNotMatch(bonsHtml, /تسجيل تحقق\/عبور إضافي عند البوابة/);
+
+// Gate recent table delete button restricted to Director & Head of Security
+assert.match(gateHtml, /data-del-gate/);
+assert.match(gateHtml, /canDeleteGateLogs/);
+assert.match(gateHtml, /gateDeleteConfirmModal/);
+assert.match(gateHtml, /executeGateLogDelete/);
+assert.doesNotMatch(gateHtml, /confirm\(/);
+assert.match(commonSrc, /feat:gate_delete/);
+assert.match(opsSql, /security_head/);
+assert.match(opsSql, /feat:gate_delete/);
+assert.match(usersHtml, /security_head/);
+assert.equal(typeof commonSandbox.window.canDeleteGateLogs, "function");
+
+const roleTestCtx = vm.createContext({
+  ...commonSandbox,
+  window: {},
+});
+roleTestCtx.window = roleTestCtx;
+roleTestCtx.globalThis = roleTestCtx;
+vm.runInContext(commonSrc, roleTestCtx);
+assert.equal(vm.runInContext(`ME = { role: "admin" }; ME_PERMS = ["rbac:v2", "page:gate"]; canDeleteGateLogs();`, roleTestCtx), true);
+assert.equal(vm.runInContext(`ME = { role: "director" }; ME_PERMS = ["rbac:v2", "page:gate"]; canDeleteGateLogs();`, roleTestCtx), true);
+assert.equal(vm.runInContext(`ME = { role: "security_head" }; ME_PERMS = ["rbac:v2", "page:gate"]; canDeleteGateLogs();`, roleTestCtx), true);
+assert.equal(vm.runInContext(`ROLES["custom_sec"] = "رئيس مصلحة الأمن"; ME = { role: "custom_sec" }; ME_PERMS = ["rbac:v2", "page:gate"]; canDeleteGateLogs();`, roleTestCtx), true);
+assert.equal(vm.runInContext(`ROLES["custom_dir"] = "المدير العام"; ME = { role: "custom_dir" }; ME_PERMS = ["rbac:v2", "page:gate"]; canDeleteGateLogs();`, roleTestCtx), true);
+assert.equal(vm.runInContext(`ROLES["security_guard"] = "عون أمن البوابة"; ME = { role: "security_guard" }; ME_PERMS = ["rbac:v2", "page:gate", "btn:delete"]; canDeleteGateLogs();`, roleTestCtx), false);
+assert.equal(vm.runInContext(`ROLES["operator"] = "عون مخزن"; ME = { role: "operator" }; ME_PERMS = ["rbac:v2", "page:gate", "btn:delete"]; canDeleteGateLogs();`, roleTestCtx), false);
+
+// 18. Validate near-depletion (< 5%) visual row highlighting in Pickup & Invoices tables
+assert.equal(typeof commonSandbox.window.getInvoiceDepletionInfo, "function");
+const depHealthy = commonSandbox.window.getInvoiceDepletionInfo({ qty: 100, remaining: 5 });
+assert.equal(depHealthy.isNearDepletion, false);
+assert.equal(depHealthy.rowClass, "");
+
+const depWarn = commonSandbox.window.getInvoiceDepletionInfo({ qty: 100, remaining: 4.9 });
+assert.equal(depWarn.isNearDepletion, true);
+assert.equal(depWarn.level, "warning");
+assert.match(depWarn.rowClass, /row-depleting-soon/);
+
+const depCrit = commonSandbox.window.getInvoiceDepletionInfo({ qty: 100, remaining: 1.5 });
+assert.equal(depCrit.isNearDepletion, true);
+assert.equal(depCrit.level, "critical");
+assert.match(depCrit.rowClass, /row-depleting-critical/);
+
+const depDone = commonSandbox.window.getInvoiceDepletionInfo({ qty: 100, remaining: 0 });
+assert.equal(depDone.isNearDepletion, false);
+assert.equal(depDone.rowClass, "");
+
+assert.match(indexHtml, /pOpenInvT/);
+assert.match(indexHtml, /renderPickupInvoicesTable/);
+assert.match(indexHtml, /getInvoiceDepletionInfo/);
+assert.match(warehouseHtml, /getInvoiceDepletionInfo/);
+const cssSrc = fs.readFileSync(path.join(ROOT, "common.css"), "utf8");
+assert.match(cssSrc, /row-depleting-soon/);
+assert.match(cssSrc, /row-depleting-critical/);
+
+// 19. Validate Weekly Farmer Deliveries Aggregation & Recharts Peak Tracking
+assert.equal(typeof sandbox.window.computeWeeklyDeliveries, "function");
+assert.equal(typeof sandbox.window.renderWeeklyDeliveriesChart, "function");
+assert.match(analyticsHtml, /dashWeeklySec/);
+assert.match(analyticsHtml, /weekly-deliveries-chart-root/);
+assert.match(analyticsHtml, /exportWeeklyCsv/);
+assert.match(analyticsHtml, /weeklySummaryTable/);
+assert.match(analyticsHtml, /renderWeeklyDeliveriesChart/);
+
+const weeklyTest = sandbox.window.computeWeeklyDeliveries({
+  invoices: [
+    { id: 1, farmer_name: "أحمد بن علي", product_name: "UREE 46%" },
+    { id: 2, farmer_name: "محمد سالم", product_name: "TSP" },
+    { id: 3, farmer_name: "خالد يحيى", product_name: "UREE 46%" },
+  ],
+  withdrawals: [
+    { id: 10, invoice_id: 1, w_date: "2026-03-01", qty: 20 }, // Sun week 2026-03-01..07
+    { id: 11, invoice_id: 2, w_date: "2026-03-04", qty: 15 }, // Same week 2026-03-01..07 -> total 35
+    { id: 12, invoice_id: 1, w_date: "2026-03-08", qty: 60 }, // Next week 2026-03-08..14 -> total 100 (peak)
+    { id: 13, invoice_id: 3, w_date: "2026-03-10", qty: 40 },
+    { id: 14, invoice_id: 2, w_date: "2026-03-16", qty: 15 }, // Week 2026-03-15..21 -> total 15
+    { id: 15, invoice_id: 1, w_date: "invalid-date", qty: 999 }, // Ignored safely
+  ],
+});
+assert.equal(weeklyTest.weeksCount, 3);
+assert.equal(weeklyTest.totalDeliveredQty, 150);
+assert.equal(weeklyTest.avgWeeklyQty, 50);
+assert.equal(weeklyTest.peakQty, 100);
+assert.equal(weeklyTest.peakWeekKey, "2026-03-08");
+assert.equal(weeklyTest.items[0].withdrawnQty, 35);
+assert.equal(weeklyTest.items[0].farmerCount, 2);
+assert.equal(weeklyTest.items[0].isPeak, false);
+assert.equal(weeklyTest.items[1].withdrawnQty, 100);
+assert.equal(weeklyTest.items[1].isPeak, true);
+assert.equal(weeklyTest.items[1].topProduct, "UREE 46%");
+assert.equal(weeklyTest.items[2].withdrawnQty, 15);
+assert.equal(weeklyTest.items[2].isPeak, false);
+
+// 20. Validate Colored Per-Warehouse Stock Cards (stock_analysis aggregation)
+assert.equal(typeof sandbox.window.computeWarehouseStockCards, "function");
+assert.match(analyticsHtml, /dashWarehouseCardsSec/);
+assert.match(analyticsHtml, /dashWarehouseCards/);
+assert.match(analyticsHtml, /computeWarehouseStockCards/);
+assert.match(cssSrc, /wh-stock-cards/);
+assert.match(cssSrc, /wh-tone-0/);
+
+const whCardsTest = sandbox.window.computeWarehouseStockCards({
+  stockRows: [
+    { wid: 1, warehouse: "المخزن الرئيسي", name: "UREE 46%", received: 500, withdrawn: 200, balance: 300 },
+    { wid: 1, warehouse: "المخزن الرئيسي", name: "TSP 46%", received: 100, withdrawn: 20, balance: 80 },
+    { wid: 2, warehouse: "مخزن أولف", name: "UREE 46%", received: 150, withdrawn: 147, balance: 3 },
+    { wid: 3, warehouse: "مخزن رقان", name: "NPK", received: 50, withdrawn: 50, balance: 0 },
+  ],
+  threshold: 5,
+});
+assert.equal(whCardsTest.warehousesCount, 3);
+assert.equal(whCardsTest.totalBalanceAll, 383);
+assert.equal(whCardsTest.items[0].warehouse, "المخزن الرئيسي");
+assert.equal(whCardsTest.items[0].totalBalance, 380);
+assert.equal(whCardsTest.items[0].productsCount, 2);
+assert.equal(whCardsTest.items[0].status, "healthy");
+assert.equal(whCardsTest.items[0].topProducts[0].name, "UREE 46%");
+assert.equal(whCardsTest.items[1].warehouse, "مخزن أولف");
+assert.equal(whCardsTest.items[1].status, "low");
+assert.equal(whCardsTest.items[2].warehouse, "مخزن رقان");
+assert.equal(whCardsTest.items[2].status, "empty");
+
+const whCardsProdTest = sandbox.window.computeWarehouseStockCards({
+  stockRows: [
+    { wid: 1, warehouse: "المخزن الرئيسي", name: "UREE 46%", received: 500, withdrawn: 200, balance: 300 },
+    { wid: 1, warehouse: "المخزن الرئيسي", name: "TSP 46%", received: 100, withdrawn: 20, balance: 80 },
+  ],
+  productFilter: "TSP 46%",
+});
+assert.equal(whCardsProdTest.items.length, 1);
+assert.equal(whCardsProdTest.items[0].totalBalance, 80);
+
+// 21. Validate Database Lookup Tables & Dynamic Add UI across Gate, Warehouse, Reception, Index, Bons, Analytics
+const expectedLookupTables = [
+  "gate_entry_types",
+  "gate_purposes",
+  "gate_incident_types",
+  "stock_adjustment_types",
+  "crop_types",
+  "agricultural_zones",
+  "notification_event_types",
+];
+for (const tblName of expectedLookupTables) {
+  assert.match(opsSql, new RegExp(`create table if not exists public\\.${tblName}\\b`), `Missing lookup table ${tblName} in supabase-ops.sql`);
+  assert.ok(commonSandbox.window.DEFAULT_DB_LOOKUPS[tblName]?.length >= 3, `Missing defaults for ${tblName}`);
+}
+assert.match(opsSql, /drop constraint if exists/);
+assert.equal(typeof commonSandbox.window.loadDbLookup, "function");
+assert.equal(typeof commonSandbox.window.addDbLookupItem, "function");
+assert.equal(typeof commonSandbox.window.getLookupLabel, "function");
+assert.equal(typeof commonSandbox.window.isAddStockAdjustment, "function");
+assert.equal(typeof commonSandbox.window.isLossStockAdjustment, "function");
+
+// Test dynamic additions & duplicate protection inside roleTestCtx
+const addedPurposeRes = await roleTestCtx.addDbLookupItem("gate_purposes", { label: "معاينة مخبرية خاصة" });
+assert.equal(addedPurposeRes.ok, true);
+assert.equal(addedPurposeRes.item.code, "معاينة مخبرية خاصة");
+const dupPurposeRes = await roleTestCtx.addDbLookupItem("gate_purposes", { label: "معاينة مخبرية خاصة" });
+assert.equal(dupPurposeRes.ok, false);
+
+const addedEntryRes = await roleTestCtx.addDbLookupItem("gate_entry_types", { label: "شاحنة صهريج أسمدة سائلة" });
+assert.equal(addedEntryRes.ok, true);
+assert.ok(addedEntryRes.item.code);
+assert.equal(
+  roleTestCtx.getLookupLabel(addedEntryRes.items, addedEntryRes.item.code),
+  "شاحنة صهريج أسمدة سائلة"
+);
+
+const addedAdjInRes = await roleTestCtx.addDbLookupItem("stock_adjustment_types", {
+  label: "فائض جرد مسترجع",
+  effect: "in",
+  is_loss: false,
+});
+assert.equal(addedAdjInRes.ok, true);
+assert.equal(roleTestCtx.isAddStockAdjustment(addedAdjInRes.item.code, addedAdjInRes.items), true);
+assert.equal(roleTestCtx.isLossStockAdjustment(addedAdjInRes.item.code, addedAdjInRes.items), false);
+
+const addedAdjLossRes = await roleTestCtx.addDbLookupItem("stock_adjustment_types", {
+  label: "تسرب رطوبة بالمخزن",
+  effect: "out",
+  is_loss: true,
+});
+assert.equal(addedAdjLossRes.ok, true);
+assert.equal(roleTestCtx.isAddStockAdjustment(addedAdjLossRes.item.code, addedAdjLossRes.items), false);
+assert.equal(roleTestCtx.isLossStockAdjustment(addedAdjLossRes.item.code, addedAdjLossRes.items), true);
+
+const addedZoneRes = await roleTestCtx.addDbLookupItem("agricultural_zones", { name: "tamentit" });
+assert.equal(addedZoneRes.ok, true);
+assert.equal(addedZoneRes.item.name, "TAMENTIT");
+
+// Verify UI wiring on every page without window.prompt/alert
+assert.match(gateHtml, /addEntryTypeBtn/);
+assert.match(gateHtml, /addPurposeBtn/);
+assert.match(gateHtml, /addIncidentTypeBtn/);
+assert.match(gateHtml, /gateLookupModal/);
+assert.match(gateHtml, /loadGateLookups/);
+assert.doesNotMatch(gateHtml, /prompt\(/);
+
+assert.match(warehouseHtml, /addAdjTypeBtn/);
+assert.match(warehouseHtml, /adjTypeModal/);
+assert.match(warehouseHtml, /stock_adjustment_types/);
+assert.match(warehouseHtml, /isAddStockAdjustment/);
+assert.match(warehouseHtml, /isLossStockAdjustment/);
+
+const receptionHtml = fs.readFileSync(path.join(ROOT, "reception.html"), "utf8");
+assert.match(receptionHtml, /addZoneBtn/);
+assert.match(receptionHtml, /addCropTypeBtn/);
+assert.match(receptionHtml, /refLookupModal/);
+assert.match(receptionHtml, /agricultural_zones/);
+assert.match(receptionHtml, /crop_types/);
+
+assert.match(indexHtml, /addInvCropBtn/);
+assert.match(indexHtml, /addInvZoneBtn/);
+assert.match(indexHtml, /addNotifyTypeBtn/);
+assert.match(indexHtml, /notification_event_types/);
+assert.match(indexHtml, /isAddStockAdjustment/);
+
+assert.match(bonsHtml, /agricultural_zones/);
+assert.match(analyticsHtml, /stock_adjustment_types/);
+assert.match(analyticsHtml, /isAddStockAdjustment/);
+assert.match(analyticsHtml, /isLossStockAdjustment/);
+
+// 22. Validate Universal In-App Delete Confirmations & End-to-End Delete / Restore / Purge Flows
+assert.equal(typeof commonSandbox.window.confirmAction, "function");
+assert.equal(typeof commonSandbox.window.confirmDelete, "function");
+assert.doesNotMatch(commonSrc, /\bconfirm\s*\(/);
+for (const page of htmlPages) {
+  const src = fs.readFileSync(path.join(ROOT, page), "utf8");
+  assert.doesNotMatch(src, /\bconfirm\s*\(/, `Native confirm() must not remain in ${page}`);
+}
+
+// Verify all delete triggers route through confirmDelete / confirmAction / gateDeleteConfirmModal
+assert.match(indexHtml, /data-del-r[\s\S]*confirmDelete/);
+assert.match(indexHtml, /data-del-i[\s\S]*confirmDelete/);
+assert.match(indexHtml, /data-del-p[\s\S]*confirmDelete/);
+assert.match(indexHtml, /data-del-queue[\s\S]*confirmDelete/);
+assert.match(indexHtml, /clearCardPhotoBtn[\s\S]*confirmDelete/);
+assert.match(receptionHtml, /data-del[\s\S]*confirmDelete/);
+assert.match(receptionHtml, /DOSSIERS\.indexOf\(target\)/);
+assert.match(bonsHtml, /clearBonPhotoBtn[\s\S]*confirmDelete/);
+assert.match(bonsHtml, /clearGateLogBtn[\s\S]*confirmAction/);
+assert.match(bonsHtml, /row:\$\{BONS\.indexOf\(b\)\}/);
+assert.match(bonsHtml, /data-del[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /data-del-inv[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /data-del-log[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /#wT[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /#cT[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /data-del-adj[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /data-del-transfer[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /data-del-driver[\s\S]*confirmDelete/);
+assert.match(warehouseHtml, /data-purge-bin[\s\S]*confirmDelete/);
+assert.match(usersHtml, /#roT[\s\S]*confirmDelete/);
+assert.match(usersHtml, /role_permissions"\)\.delete\(\)\.eq\("role_code"/);
+assert.match(usersHtml, /data-revoke-session[\s\S]*confirmAction/);
+assert.match(commonSrc, /data-del-note[\s\S]*confirmDelete/);
+assert.match(commonSrc, /clearCacheBtn[\s\S]*confirmAction/);
+assert.match(commonSrc, /resetAllSettingsBtn[\s\S]*confirmAction/);
+assert.match(commonSrc, /:not\(#stopCamBtn\):not\(#closeCardCamBtn\):not\(#pubStopCam\)/);
+
+// Exercise confirmDelete interactive modal (cancel, escape, confirm) & softDelete/restore/purge lifecycle
+function makeMockElement(tag = "div") {
+  const listeners = new Map();
+  const children = [];
+  const el = {
+    tagName: tag.toUpperCase(),
+    id: "",
+    className: "",
+    style: {},
+    hidden: false,
+    disabled: false,
+    textContent: "",
+    dataset: {},
+    children,
+    onclick: null,
+    focus() {},
+    closest(sel) {
+      if (sel === "#account") return null;
+      return null;
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(ev) {
+      (listeners.get(ev.type) || []).forEach(fn => fn(ev));
+    },
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    querySelector(sel) {
+      const idMatch = sel.match(/^#(.+)$/);
+      if (idMatch) return findById(el, idMatch[1]);
+      return null;
+    },
+    querySelectorAll() { return []; },
+    set innerHTML(val) {
+      this._innerHTML = val;
+      if (val && val.includes("cclsConfirmTitle")) {
+        const makeSub = id => {
+          const s = makeMockElement("div");
+          s.id = id;
+          return s;
+        };
+        this._parts = new Map([
+          ["cclsConfirmTitle", makeSub("cclsConfirmTitle")],
+          ["cclsConfirmMeta", makeSub("cclsConfirmMeta")],
+          ["cclsConfirmMsg", makeSub("cclsConfirmMsg")],
+          ["cclsConfirmDetails", makeSub("cclsConfirmDetails")],
+          ["cclsConfirmCloseBtn", makeSub("cclsConfirmCloseBtn")],
+          ["cclsConfirmCancelBtn", makeSub("cclsConfirmCancelBtn")],
+          ["cclsConfirmOkBtn", makeSub("cclsConfirmOkBtn")],
+        ]);
+      }
+    },
+    get innerHTML() { return this._innerHTML || ""; },
+  };
+  return el;
+}
+function findById(root, id) {
+  if (!root) return null;
+  if (root.id === id) return root;
+  if (root._parts && root._parts.has(id)) return root._parts.get(id);
+  for (const c of (root.children || [])) {
+    const hit = findById(c, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const mockStore = new Map();
+const mockDbTables = {
+  stock_adjustments: [{ id: 501, adj_date: "2026-04-01", adjustment_type: "damaged", product_name: "UREE 46%", qty: 3, reason: "تلف" }],
+  recycle_bin: [],
+};
+let nextRecycleId = 900;
+const docListeners = new Map();
+const mockBody = makeMockElement("body");
+const mockDoc = {
+  body: mockBody,
+  documentElement: {
+    dataset: {},
+    style: {},
+    setAttribute() {},
+    removeAttribute() {},
+  },
+  head: makeMockElement("head"),
+  querySelector: sel => {
+    const m = sel.match(/^#(.+)$/);
+    return m ? findById(mockBody, m[1]) : null;
+  },
+  querySelectorAll: () => [],
+  getElementById: id => findById(mockBody, id),
+  createElement: tag => makeMockElement(tag),
+  addEventListener: (type, fn) => {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+  },
+};
+
+const deleteTestCtx = vm.createContext({
+  console,
+  setTimeout,
+  clearTimeout,
+  requestAnimationFrame: cb => cb(),
+  URL,
+  Blob,
+  document: mockDoc,
+  localStorage: {
+    getItem: k => mockStore.get(k) ?? null,
+    setItem: (k, v) => mockStore.set(k, String(v)),
+    removeItem: k => mockStore.delete(k),
+  },
+  supabase: {
+    createClient: () => ({
+      auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => {} },
+      from: tableName => {
+        const state = { filters: {}, row: null, action: "select" };
+        const q = {
+          select() { return q; },
+          insert(payload) { state.action = "insert"; state.row = Array.isArray(payload) ? payload[0] : payload; return q; },
+          update(payload) { state.action = "update"; state.row = payload; return q; },
+          delete() { state.action = "delete"; return q; },
+          eq(col, val) { state.filters[col] = val; return q; },
+          is(col, val) { state.filters[`is:${col}`] = val; return q; },
+          order() { return q; },
+          limit() { return q; },
+          async single() {
+            if (state.action === "insert") {
+              const rows = mockDbTables[tableName] || (mockDbTables[tableName] = []);
+              const inserted = { id: state.row.id ?? ++nextRecycleId, ...state.row };
+              rows.push(inserted);
+              return { data: inserted, error: null };
+            }
+            return { data: null, error: null };
+          },
+          then(resolve) {
+            const rows = mockDbTables[tableName] || [];
+            if (state.action === "delete") {
+              mockDbTables[tableName] = rows.filter(r => String(r.id) !== String(state.filters.id));
+              return resolve({ data: null, error: null });
+            }
+            if (state.action === "update") {
+              mockDbTables[tableName] = rows.map(r => String(r.id) === String(state.filters.id) ? { ...r, ...state.row } : r);
+              return resolve({ data: null, error: null });
+            }
+            let out = [...rows];
+            if (state.filters["is:restored_at"] === null) out = out.filter(r => r.restored_at == null);
+            return resolve({ data: out, error: null });
+          },
+        };
+        return q;
+      },
+    }),
+  },
+  matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+  window: {},
+});
+deleteTestCtx.window = deleteTestCtx;
+deleteTestCtx.globalThis = deleteTestCtx;
+vm.runInContext(commonSrc, deleteTestCtx);
+vm.runInContext(`ME = { full_name: "مدير الاختبار", email: "test@cclsadrar.com", role: "admin" };`, deleteTestCtx);
+
+// 1) confirmDelete returns false on Cancel click
+const cancelPromise = deleteTestCtx.confirmDelete("نقل التسوية؟", { details: "UREE 46% (3 قنطار)" });
+const modalBackdrop = findById(mockBody, "cclsConfirmBackdrop");
+assert.equal(modalBackdrop.hidden, false);
+assert.equal(findById(modalBackdrop, "cclsConfirmMsg").textContent, "نقل التسوية؟");
+assert.equal(findById(modalBackdrop, "cclsConfirmDetails").textContent, "UREE 46% (3 قنطار)");
+findById(modalBackdrop, "cclsConfirmCancelBtn").onclick();
+assert.equal(await cancelPromise, false);
+assert.equal(modalBackdrop.hidden, true);
+
+// 2) confirmDelete returns false on Escape key
+const escPromise = deleteTestCtx.confirmDelete("حذف نهائي؟");
+assert.equal(modalBackdrop.hidden, false);
+(docListeners.get("keydown") || []).forEach(fn => fn({ key: "Escape" }));
+assert.equal(await escPromise, false);
+assert.equal(modalBackdrop.hidden, true);
+
+// 3) confirmDelete returns true on Confirm click -> run softDeleteItem -> readRecycleBin -> restore -> purge
+const okPromise = deleteTestCtx.confirmDelete("حذف سجل التسوية؟", "UREE 46%");
+assert.equal(modalBackdrop.hidden, false);
+findById(modalBackdrop, "cclsConfirmOkBtn").onclick();
+assert.equal(await okPromise, true);
+assert.equal(modalBackdrop.hidden, true);
+
+const delRes = await deleteTestCtx.softDeleteItem({
+  entityType: "تسوية جرد",
+  tableName: "stock_adjustments",
+  entityLabel: "تالف UREE 46% (3)",
+  originalId: 501,
+  payload: mockDbTables.stock_adjustments[0],
+});
+assert.equal(delRes.ok, true);
+assert.equal(mockDbTables.stock_adjustments.length, 0);
+const binAfterDel = await deleteTestCtx.readRecycleBin();
+assert.equal(binAfterDel.rows.length, 1);
+
+const restoreRes = await deleteTestCtx.restoreRecycleItem(binAfterDel.rows[0]);
+assert.equal(restoreRes.ok, true);
+assert.equal(mockDbTables.stock_adjustments.length, 1);
+const binAfterRestore = await deleteTestCtx.readRecycleBin();
+assert.equal(binAfterRestore.rows.length, 0);
+
+// Delete again and test permanent purgeRecycleItem
+const delAgain = await deleteTestCtx.softDeleteItem({
+  entityType: "تسوية جرد",
+  tableName: "stock_adjustments",
+  entityLabel: "تالف UREE 46% (3)",
+  originalId: 501,
+  payload: mockDbTables.stock_adjustments[0],
+});
+assert.equal(delAgain.ok, true);
+const binBeforePurge = await deleteTestCtx.readRecycleBin();
+assert.equal(binBeforePurge.rows.length, 1);
+const purgeRes = await deleteTestCtx.purgeRecycleItem(binBeforePurge.rows[0]);
+assert.equal(purgeRes.ok, true);
+const binAfterPurge = await deleteTestCtx.readRecycleBin();
+assert.equal(binAfterPurge.rows.length, 0);
+
+// 23. Validate per-product bag weights & qtx/bag/ton unit conversion engine
+const opsSqlSrc = fs.readFileSync(path.join(ROOT, "supabase-ops.sql"), "utf8");
+assert.match(opsSqlSrc, /bag_weight_kg/);
+assert.match(opsSqlSrc, /default_unit/);
+
+assert.equal(typeof commonSandbox.window.convertQtyFromUnit, "function");
+assert.equal(typeof commonSandbox.window.convertQtyFromQuintals, "function");
+assert.equal(typeof commonSandbox.window.formatUnitEquivalents, "function");
+assert.equal(typeof commonSandbox.window.unitSelectOptionsHtml, "function");
+assert.equal(typeof commonSandbox.window.saveProductUnitsMap, "function");
+assert.equal(typeof commonSandbox.window.readProductUnitsMap, "function");
+assert.equal(typeof commonSandbox.window.getProductBagWeightKg, "function");
+assert.equal(typeof commonSandbox.window.getProductDefaultUnit, "function");
+
+// 23a. Standard 50kg bag conversions
+const stdQtx = commonSandbox.window.convertQtyFromUnit({ qty: 1, fromUnit: "qtx", bagWeightKg: 50 });
+assert.equal(stdQtx.valid, true);
+assert.equal(stdQtx.kg, 100);
+assert.equal(stdQtx.bags, 2);
+assert.equal(stdQtx.tons, 0.1);
+
+const stdBags = commonSandbox.window.convertQtyFromUnit({ qty: 20, fromUnit: "bag", bagWeightKg: 50 });
+assert.equal(stdBags.valid, true);
+assert.equal(stdBags.kg, 1000);
+assert.equal(stdBags.qtx, 10);
+assert.equal(stdBags.tons, 1);
+
+const stdTons = commonSandbox.window.convertQtyFromUnit({ qty: 2.5, fromUnit: "ton", bagWeightKg: 50 });
+assert.equal(stdTons.valid, true);
+assert.equal(stdTons.qtx, 25);
+assert.equal(stdTons.bags, 50);
+assert.equal(stdTons.kg, 2500);
+
+// 23b. Custom 25kg & 40kg bag conversions + partial remainder
+const bag25 = commonSandbox.window.convertQtyFromUnit({ qty: 40, fromUnit: "bag", bagWeightKg: 25 });
+assert.equal(bag25.valid, true);
+assert.equal(bag25.qtx, 10);
+assert.equal(bag25.tons, 1);
+
+const qtxPartial25 = commonSandbox.window.convertQtyFromUnit({ qty: 0.625, fromUnit: "qtx", bagWeightKg: 25 });
+assert.equal(qtxPartial25.valid, true);
+assert.equal(qtxPartial25.kg, 62.5);
+assert.equal(qtxPartial25.bags, 2);
+assert.equal(qtxPartial25.bagsExact, 2.5);
+assert.equal(qtxPartial25.remainderKg, 12.5);
+
+const bag40 = commonSandbox.window.convertQtyFromUnit({ qty: 25, fromUnit: "bag", bagWeightKg: 40 });
+assert.equal(bag40.valid, true);
+assert.equal(bag40.qtx, 10);
+assert.equal(bag40.tons, 1);
+
+// 23c. Bulk product (bag_weight_kg = 0): preserves 0, rejects 'bag', normalizes default_unit
+commonSandbox.window.saveProductUnitsMap([
+  { id: 701, name: "BULK PHOSPHATE", bag_weight_kg: 0, default_unit: "bag" },
+  { id: 702, name: "NPK 25KG", bag_weight_kg: 25, default_unit: "bag" },
+]);
+assert.equal(commonSandbox.window.getProductBagWeightKg("BULK PHOSPHATE"), 0);
+assert.equal(commonSandbox.window.getProductDefaultUnit("BULK PHOSPHATE"), "qtx");
+assert.equal(commonSandbox.window.getProductBagWeightKg("NPK 25KG"), 25);
+assert.equal(commonSandbox.window.getProductDefaultUnit("NPK 25KG"), "bag");
+
+const bulkBagTry = commonSandbox.window.convertQtyFromUnit({ qty: 5, fromUnit: "bag", bagWeightKg: 0 });
+assert.equal(bulkBagTry.valid, false);
+assert.match(bulkBagTry.error, /سائب/);
+
+const bulkOptHtml = commonSandbox.window.unitSelectOptionsHtml("bag", 0);
+assert.match(bulkOptHtml, /disabled/);
+
+// 23d. Validate HTML wiring across warehouse.html, index.html, bons.html, and analytics.html
+assert.match(warehouseHtml, /unitConverterBox/);
+assert.match(warehouseHtml, /convBagWeight/);
+assert.match(warehouseHtml, /adjUnitSelect/);
+assert.match(warehouseHtml, /trUnitSelect/);
+assert.match(warehouseHtml, /name="bag_weight_kg"/);
+assert.match(warehouseHtml, /name="default_unit"/);
+
+assert.match(indexHtml, /pickupUnitSel/);
+assert.match(indexHtml, /receiptUnitSel/);
+assert.match(indexHtml, /delete f\.input_unit/);
+assert.match(indexHtml, /syncLineUnitUI/);
+
+assert.match(bonsHtml, /syncBonLineUnitUI/);
+assert.match(bonsHtml, /getBonLineParsed/);
+
+assert.match(analyticsHtml, /formatUnitEquivalents/);
+assert.match(analyticsHtml, /bag_weight_kg/);
+
+console.log(`ALL ${htmlPages.length} PAGES, BUNDLES, MANIFEST, AGGREGATOR, RBAC, SETTINGS, QR-BON, OPS-SUITE, 9-PRO-FEATURES, PHOTO-PROOF, LOSS-TOLERANCE, DELETE-CONFIRM, PRODUCT-UNITS, AND SECURITY CHECKS PASSED`);
+
+
+
+

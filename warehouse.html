@@ -26,6 +26,26 @@
     <label>المخزن<select id="sw"></select></label>
     <label>نوع المنتج<select id="sc"></select></label>
   </div>
+  <div class="unit-conv-box" id="unitConverterBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <strong style="font-size:.92rem">محوّل وحدات القياس السريع (كيس ↔ قنطار ↔ طن)</strong>
+      <span id="convProductMeta" style="font-size:.8rem;color:var(--mu)">اختر الصنف أو أدخل وزن الكيس المخصص</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px;align-items:end">
+      <label>الصنف<select id="convProduct"><option value="">— وزن مخصص —</option></select></label>
+      <label>وزن الكيس (كغ)<input id="convBagWeight" type="number" step="0.1" min="0" value="50"></label>
+      <label>الكمية<input id="convQty" type="number" step="any" min="0" value="1"></label>
+      <label>من وحدة
+        <select id="convUnit">
+          <option value="qtx">قنطار (100 كغ)</option>
+          <option value="bag">كيس</option>
+          <option value="ton">طن (1000 كغ)</option>
+          <option value="kg">كيلوغرام (كغ)</option>
+        </select>
+      </label>
+    </div>
+    <div class="unit-conv-results" id="convResults"></div>
+  </div>
   <div class="w" id="stockT"></div>
 </section>
 <section id="lowStockSec" hidden>
@@ -124,6 +144,14 @@
     <label>مدة التوريد (أيام)<input name="lead_days" type="number" min="0" value="14"></label>
     <label>مخزون احتياطي (أيام)<input name="safety_days" type="number" min="0" value="7"></label>
     <label>معدل الفقد العادي (%)<input name="normal_loss_pct" type="number" step="0.01" min="0" max="100" value="0" placeholder="مثال: 1.5"></label>
+    <label>وزن الكيس (كغ)<input name="bag_weight_kg" type="number" step="0.1" min="0" value="50" placeholder="50 (0 للسائب)"></label>
+    <label>الوحدة الافتراضية
+      <select name="default_unit">
+        <option value="qtx">قنطار (100 كغ)</option>
+        <option value="bag">كيس</option>
+        <option value="ton">طن (10 قنطار)</option>
+      </select>
+    </label>
     <button class="p">إضافة منتج</button>
   </form>
   <div class="w" id="prT"></div>
@@ -142,17 +170,30 @@
   <form id="fAdj">
     <label>التاريخ<input name="adj_date" type="date" required></label>
     <label>نوع العملية
-      <select name="adjustment_type" required>
-        <option value="damaged">تالف (يُخصم من المخزون)</option>
-        <option value="lost">ضائع / عجز جرد (يُخصم من المخزون)</option>
-        <option value="returned_supplier">مرتجع للممون (يُخصم من المخزون)</option>
-        <option value="returned_farmer">مرتجع من فلاح (يُضاف للمخزون +)</option>
-      </select>
+      <div class="lookup-select-row">
+        <select name="adjustment_type" required>
+          <option value="damaged">تالف (يُخصم من المخزون)</option>
+          <option value="lost">ضائع / عجز جرد (يُخصم من المخزون)</option>
+          <option value="returned_supplier">مرتجع للممون (يُخصم من المخزون)</option>
+          <option value="returned_farmer">مرتجع من فلاح (يُضاف للمخزون +)</option>
+        </select>
+        <button type="button" class="f lookup-add-btn" id="addAdjTypeBtn" title="إضافة نوع تسوية أو حركة جديد">+ إضافة</button>
+      </div>
     </label>
     <label>السماد<input name="product_name" list="adjPl" required autocomplete="off" placeholder="اسم السماد..."></label>
     <label>المخزن<select name="warehouse_id" id="adjWh"></select></label>
-    <label>الكمية (قنطار)<input name="qty" type="number" step="any" min="0.01" required></label>
-    <label>سعر الوحدة (دج - اختياري)<input name="unit_price" type="number" step="any" min="0"></label>
+    <label>الكمية والوحدة
+      <div class="unit-qty-row">
+        <input name="qty" type="number" step="any" min="0.01" required>
+        <select name="input_unit" id="adjUnitSelect">
+          <option value="qtx">قنطار (100 كغ)</option>
+          <option value="bag">كيس (50 كغ)</option>
+          <option value="ton">طن (10 قنطار)</option>
+        </select>
+      </div>
+      <small id="adjUnitHint" class="unit-hint"></small>
+    </label>
+    <label>سعر الوحدة (دج/قنطار)<input name="unit_price" type="number" step="any" min="0"></label>
     <label>المبلغ الإجمالي (دج)<input name="amount_dzd" type="number" step="any" min="0" required value="0"></label>
     <label>رقم محضر الجرد / المرجع<input name="ref_doc" placeholder="مثال: PV-2026/04"></label>
     <label style="grid-column:1/-1">السبب والتوضيح الدقيق<input name="reason" required placeholder="مثال: تمزق أكياس بسبب الرطوبة / نقص أثناء التفريغ / إرجاع كمية..."></label>
@@ -186,7 +227,17 @@
     <label>من المخزن (المُرسِل)<select name="from_warehouse_id" id="trFromWh" required></select></label>
     <label>إلى المخزن (المُستقبِل)<select name="to_warehouse_id" id="trToWh" required></select></label>
     <label>السماد / المنتج<input name="product_name" list="transferPl" required autocomplete="off" placeholder="اختر المنتج..."></label>
-    <label>الكمية المحوَّلة (قنطار)<input name="qty" type="number" step="any" min="0.01" required></label>
+    <label>الكمية المحوَّلة والوحدة
+      <div class="unit-qty-row">
+        <input name="qty" type="number" step="any" min="0.01" required>
+        <select name="input_unit" id="trUnitSelect">
+          <option value="qtx">قنطار (100 كغ)</option>
+          <option value="bag">كيس (50 كغ)</option>
+          <option value="ton">طن (10 قنطار)</option>
+        </select>
+      </div>
+      <small id="trUnitHint" class="unit-hint"></small>
+    </label>
     <label>رقم وثيقة التحويل<input name="ref_doc" placeholder="مثال: TR-2026/01"></label>
     <label style="grid-column:1/-1">سبب التحويل وملاحظات النقل<input name="reason" placeholder="مثال: إعادة توزيع لتغطية الطلب في الحظيرة 2"></label>
     <button class="p" id="submitTransferBtn">تنفيذ التحويل بين المخازن</button>
@@ -245,6 +296,39 @@
 </section>
 </div>
 </main>
+<div id="adjTypeModal" class="sticky-modal-backdrop" hidden>
+  <div class="sticky-modal" role="dialog" aria-modal="true" aria-labelledby="adjTypeModalTitle" style="max-width:480px">
+    <div class="sticky-modal-head">
+      <div>
+        <strong id="adjTypeModalTitle" style="font-size:1.05rem">إضافة نوع تسوية / حركة مخزون</strong>
+        <div style="font-size:.82rem;color:var(--mu);margin-top:2px">يُحفظ في قاعدة البيانات ويُطبق أثره تلقائياً على رصيد المخزون</div>
+      </div>
+      <button type="button" class="f" id="closeAdjTypeModalBtn">إغلاق</button>
+    </div>
+    <form id="fAdjType" style="margin-top:12px;grid-template-columns:1fr;gap:10px">
+      <label style="margin:0">اسم نوع الحركة / التسوية
+        <input id="adjTypeLabelInput" required autocomplete="off" placeholder="مثال: عينة مخبرية / فائض جرد...">
+      </label>
+      <label style="margin:0">التأثير على رصيد المخزون
+        <select id="adjTypeEffectInput">
+          <option value="out">خصم من المخزون (-)</option>
+          <option value="in">إضافة إلى المخزون (+)</option>
+        </select>
+      </label>
+      <label style="flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--tx)">
+        <input type="checkbox" id="adjTypeLossInput"> احتساب هذا النوع ضمن التالف / الضائع ومراقبة هامش الفقد
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="f" id="cancelAdjTypeBtn">إلغاء</button>
+        <button type="submit" class="p" id="saveAdjTypeBtn">حفظ في قاعدة البيانات</button>
+      </div>
+    </form>
+    <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:10px">
+      <strong style="font-size:.85rem;color:var(--mu)">الأنواع المسجلة حالياً:</strong>
+      <div id="adjTypeModalList" class="lookup-chip-list"></div>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="common.js"></script>
@@ -252,6 +336,7 @@
 <script>
 let stockRows = [];
 let adjRows = [];
+let adjTypeRows = [];
 let transferRows = [];
 let driverRows = [];
 let recycleRows = [];
@@ -342,15 +427,39 @@ async function syncKioskStock(rows) {
 }
 
 async function fetchProductsWithLossSafe() {
+  const full = await sb.from("products").select("id,name,category_id,lead_days,safety_days,normal_loss_pct,bag_weight_kg,default_unit").order("name");
+  if (!full.error && Array.isArray(full.data)) {
+    saveProductLossPctMap(full.data);
+    if (typeof saveProductUnitsMap === "function") saveProductUnitsMap(full.data);
+    const uMap = typeof readProductUnitsMap === "function" ? readProductUnitsMap() : {};
+    full.data = full.data.map(p => ({
+      ...p,
+      bag_weight_kg: typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(p, uMap) : 50,
+      default_unit: typeof getProductDefaultUnit === "function" ? getProductDefaultUnit(p, uMap) : "qtx"
+    }));
+    return full;
+  }
   const rich = await sb.from("products").select("id,name,category_id,lead_days,safety_days,normal_loss_pct").order("name");
   if (!rich.error && Array.isArray(rich.data)) {
     saveProductLossPctMap(rich.data);
+    const uMap = typeof readProductUnitsMap === "function" ? readProductUnitsMap() : {};
+    rich.data = rich.data.map(p => ({
+      ...p,
+      bag_weight_kg: typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(p, uMap) : 50,
+      default_unit: typeof getProductDefaultUnit === "function" ? getProductDefaultUnit(p, uMap) : "qtx"
+    }));
     return rich;
   }
   const basic = await sb.from("products").select("*").order("name");
   if (!basic.error && Array.isArray(basic.data)) {
     const map = readProductLossPctMap();
-    basic.data = basic.data.map(p => ({ ...p, normal_loss_pct: getProductNormalLossPct(p, map) }));
+    const uMap = typeof readProductUnitsMap === "function" ? readProductUnitsMap() : {};
+    basic.data = basic.data.map(p => ({
+      ...p,
+      normal_loss_pct: getProductNormalLossPct(p, map),
+      bag_weight_kg: typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(p, uMap) : 50,
+      default_unit: typeof getProductDefaultUnit === "function" ? getProductDefaultUnit(p, uMap) : "qtx"
+    }));
   }
   return basic;
 }
@@ -378,7 +487,10 @@ function buildProductLossEvalMap(sRows, aRows, pRows) {
 
   (aRows || []).forEach(a => {
     const tp = a.adjustment_type || a.adj_type;
-    if (tp !== "damaged" && tp !== "lost") return;
+    const isLoss = typeof isLossStockAdjustment === "function"
+      ? isLossStockAdjustment(tp, adjTypeRows)
+      : (tp === "damaged" || tp === "lost");
+    if (!isLoss) return;
     const k = String(a.product_name || "").trim().toUpperCase();
     if (!k) return;
     lossByProd.set(k, (lossByProd.get(k) || 0) + Number(a.qty || 0));
@@ -401,7 +513,7 @@ function buildProductLossEvalMap(sRows, aRows, pRows) {
 }
 
 async function loadStock() {
-  const [s, iv, w, wh, ct, prRes, adjRes, trRes] = await Promise.all([
+  const [s, iv, w, wh, ct, prRes, adjRes, trRes, adjTypesRes] = await Promise.all([
     sb.from("stock_analysis").select("*").order("name"),
     sb.from("invoice_balance").select("remaining"),
     sb.from("withdrawals").select("qty").gte("w_date", today().slice(0, 8) + "01"),
@@ -409,9 +521,11 @@ async function loadStock() {
     sb.from("product_categories").select("id,name").order("sort_order"),
     fetchProductsWithLossSafe(),
     fetchAdjustmentsList(),
-    fetchTransfersList()]);
+    fetchTransfersList(),
+    typeof loadDbLookup === "function" ? loadDbLookup("stock_adjustment_types", { force: true }) : Promise.resolve([])]);
   if (s.error) return toast(s.error.message + " (نفّذ supabase-warehouses.sql)", 1);
   if (!prRes.error && Array.isArray(prRes.data)) productCatalogRows = prRes.data;
+  if (Array.isArray(adjTypesRes) && adjTypesRes.length) syncAdjTypeCatalog(adjTypesRes);
   adjRows = adjRes.rows || [];
   transferRows = trRes.rows || [];
 
@@ -420,7 +534,10 @@ async function loadStock() {
     const k = `${String(a.warehouse_id || "")}|${String(a.product_name || "").trim().toUpperCase()}`;
     const q = Number(a.qty || 0);
     const tp = a.adjustment_type || a.adj_type;
-    const delta = tp === "returned_farmer" ? q : -q;
+    const isAdd = typeof isAddStockAdjustment === "function"
+      ? isAddStockAdjustment(tp, adjTypeRows)
+      : tp === "returned_farmer";
+    const delta = isAdd ? q : -q;
     adjByKey.set(k, (adjByKey.get(k) || 0) + delta);
   });
 
@@ -495,10 +612,15 @@ async function loadStock() {
   fillSel("#sw", wh.data, "كل المخازن"); fillSel("#lw", wh.data, "كل المخازن"); fillSel("#sc", ct.data, "كل الأنواع");
   const inv = iv.data || [], act = inv.filter(x => x.remaining > 0).length;
   const sum = a => (a || []).reduce((t, x) => t + Number(x.qty ?? x.balance), 0);
-  const low = stockRows.filter(r => r.daily > 0 && r.balance <= r.reorder_point).length;
-  $("#cards").innerHTML = [["إجمالي الباقي الفعلي بالمخازن (قنطار)", n(sum(stockRows))], ["فواتير نشطة", act],
-    ["مواد تحت نقطة إعادة الطلب", low], ["المسلَّم هذا الشهر (قنطار)", n(sum(w.data))]]
-    .map(([l, v]) => `<div class="card"><b>${v}</b><span>${l}</span></div>`).join("");
+  const totalStockQtx = sum(stockRows);
+  const totalTons = Number((totalStockQtx / 10).toFixed(2));
+  $("#cards").innerHTML = [
+    ["إجمالي الباقي الفعلي بالمخازن (قنطار)", `${n(totalStockQtx)} (${n(totalTons)} طن)`],
+    ["فواتير نشطة", act],
+    ["مواد تحت نقطة إعادة الطلب", low],
+    ["المسلَّم هذا الشهر (قنطار)", n(sum(w.data))]
+  ].map(([l, v]) => `<div class="card"><b>${v}</b><span>${l}</span></div>`).join("");
+  syncConverterProductOptions();
   drawWarehouseChart(wh.data || []);
   drawLowStock();
   drawStock();
@@ -596,23 +718,103 @@ function fillSel(sel, rows, all) {
   $(sel).innerHTML = `<option value="">${all}</option>` + (rows || []).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
   $(sel).value = cur;
 }
+function syncConverterProductOptions() {
+  const sel = $("#convProduct");
+  if (!sel) return;
+  const cur = sel.value;
+  const names = [...new Set([
+    ...(productCatalogRows || []).map(p => p.name),
+    ...(stockRows || []).map(r => r.name)
+  ].filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+  sel.innerHTML = '<option value="">— وزن مخصص —</option>' +
+    names.map(nm => {
+      const bw = typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(nm) : 50;
+      const bwTxt = bw > 0 ? `${bw} كغ/كيس` : "سائب";
+      return `<option value="${esc(nm)}">${esc(nm)} (${esc(bwTxt)})</option>`;
+    }).join("");
+  if (cur && names.includes(cur)) sel.value = cur;
+  updateUnitConverter();
+}
+
+function updateUnitConverter() {
+  const resBox = $("#convResults");
+  const metaEl = $("#convProductMeta");
+  if (!resBox) return;
+  const prod = $("#convProduct")?.value || "";
+  const bw = Number($("#convBagWeight")?.value ?? 50);
+  const qty = Number($("#convQty")?.value ?? 0);
+  const unit = $("#convUnit")?.value || "qtx";
+  if (metaEl) {
+    if (prod) {
+      metaEl.textContent = bw > 0
+        ? `${prod}: 1 كيس = ${n(bw)} كغ · 1 قنطار = ${n(Number((100 / bw).toFixed(2)))} كيس · 1 طن = ${n(Number((1000 / bw).toFixed(2)))} كيس`
+        : `${prod}: منتج سائب (بدون أكياس · 1 طن = 10 قنطار = 1000 كغ)`;
+    } else {
+      metaEl.textContent = bw > 0
+        ? `وزن الكيس المعتمد: ${n(bw)} كغ · 1 قنطار = ${n(Number((100 / bw).toFixed(2)))} كيس`
+        : "وضع السائب (بدون أكياس · 1 طن = 10 قنطار)";
+    }
+  }
+  const conv = typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty, fromUnit: unit, bagWeightKg: bw })
+    : { valid: false, error: "محول الوحدات غير متاح" };
+  if (!conv.valid) {
+    resBox.innerHTML = `<div class="unit-conv-stat" style="grid-column:1/-1;border-color:var(--bad)"><strong style="color:var(--bad);font-size:.9rem">${esc(conv.error)}</strong></div>`;
+    return;
+  }
+  const bagLabel = conv.bagWeightKg > 0
+    ? (conv.remainderKg > 0.05 && conv.bags >= 1
+        ? `${n(conv.bagsExact)} كيس (${n(conv.bags)} + ${n(conv.remainderKg)} كغ)`
+        : `${n(conv.bagsExact)} كيس`)
+    : "سائب (0 كيس)";
+  resBox.innerHTML = [
+    ["بالقنطار (QTX)", `${n(conv.qtx)} قنطار`],
+    [conv.bagWeightKg > 0 ? `بالأكياس (${n(conv.bagWeightKg)} كغ/كيس)` : "بالأكياس", bagLabel],
+    ["بالطن (T)", `${n(conv.tons)} طن`],
+    ["بالكيلوغرام (KG)", `${n(conv.kg)} كغ`]
+  ].map(([lbl, val]) => `<div class="unit-conv-stat"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`).join("");
+}
+
+$("#convProduct")?.addEventListener("change", e => {
+  const nm = e.target.value;
+  if (nm && typeof getProductUnitMeta === "function") {
+    const pObj = productCatalogRows.find(p => p.name === nm) || nm;
+    const meta = getProductUnitMeta(pObj);
+    if ($("#convBagWeight")) $("#convBagWeight").value = String(meta.bag_weight_kg);
+    if ($("#convUnit")) $("#convUnit").value = meta.default_unit || "qtx";
+  }
+  updateUnitConverter();
+});
+["#convBagWeight", "#convQty", "#convUnit"].forEach(sel => {
+  $(sel)?.addEventListener("input", updateUnitConverter);
+  $(sel)?.addEventListener("change", updateUnitConverter);
+});
+
 function drawStock() {
   const q = $("#sq").value.trim().toLowerCase(), w = $("#sw").value, c = $("#sc").value;
   const limit = getLowLimit();
+  const unitMap = typeof readProductUnitsMap === "function" ? readProductUnitsMap() : {};
+  const prodByKey = new Map((productCatalogRows || []).map(p => [String(p.name || "").trim().toUpperCase(), p]));
   const st = r => {
     const bal = Number(r.balance);
     if (bal <= 0) return `<span class="tag-bad">نفد المخزون</span>`;
     if (bal < limit) return `<span class="tag-warn">أوشك على النفاد</span>`;
     return r.daily > 0 && bal <= r.reorder_point ? `<span class="${r.cover_days <= r.lead_days ? "bad" : "warn"}">اطلب الآن</span>` : "";
   };
-  $("#stockT").innerHTML = tbl(["المنتج", "المخزن", "الوارد", "المستلم", "تسويات / تحويلات", "الباقي الفعلي", "المعدل اليومي", "أيام التغطية", "نقطة إعادة الطلب", "ABC", "الحالة"],
+  $("#stockT").innerHTML = tbl(["المنتج", "المخزن", "الوارد", "المستلم", "تسويات / تحويلات", "الباقي الفعلي (قنطار)", "المعادل (كيس · طن)", "المعدل اليومي", "أيام التغطية", "نقطة إعادة الطلب", "ABC", "الحالة"],
     stockRows.filter(r => r.name.toLowerCase().includes(q) && (!w || String(r.wid) === w) && (!c || String(r.category_id) === c))
       .map(r => {
         const bal = Number(r.balance);
         const cls = bal <= 0 ? "bad" : bal < limit ? "warn" : "";
         const netDiff = Number(((r.adj_delta || 0) + (r.transfer_delta || 0)).toFixed(2));
         const adjTxt = netDiff ? `${netDiff > 0 ? "+" : ""}${n(netDiff)}` : "0";
+        const pObj = prodByKey.get(String(r.name || "").trim().toUpperCase()) || r.name;
+        const bw = typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(pObj, unitMap) : 50;
+        const eqTxt = typeof formatUnitEquivalents === "function"
+          ? formatUnitEquivalents({ qtx: Math.max(0, bal), bagWeightKg: bw, excludeUnit: "qtx" })
+          : "";
         return [esc(r.name), esc(r.warehouse), n(r.received), n(r.withdrawn), `<span class="${netDiff < 0 ? "warn" : ""}">${esc(adjTxt)}</span>`, `<span class="${cls}">${n(bal)}</span>`,
+          `<span class="unit-sub">${esc(eqTxt || "—")}</span>`,
           n(r.daily), esc(r.cover_days ?? "-"), n(r.reorder_point), esc(r.abc), st(r)];
       }));
 }
@@ -629,13 +831,32 @@ function drawInvoices() {
     (st === "all" || (st === "open" ? i.remaining > 0 : i.remaining <= 0)) &&
     (!q || `${i.invoice_no || ""} ${i.client_name || ""} ${i.farmer_name || ""} ${i.product_name || ""}`.toLowerCase().includes(q)));
   $("#invT").innerHTML = tbl(["الفاتورة", "التاريخ", "الفلاح", "السماد", "الكمية", "المستلم", "المتبقي", "إجراءات"],
-    rows.map(i => [`${esc(i.invoice_no)}/${esc(i.invoice_year)}`, esc(i.invoice_date || ""), esc(`${i.client_name || ""} ${i.farmer_name || ""}`.trim()),
-      esc(i.product_name), n(i.qty), n(i.taken), `<b>${n(i.remaining)}</b>`,
-      `<div class="action-group">
-        <button type="button" class="f" data-inv-notes="${esc(i.id)}">ملاحظات</button>
-        <button type="button" class="f" data-edit-inv="${esc(i.id)}">تعديل</button>
-        <button type="button" class="f btn-danger" data-del-inv="${esc(i.id)}">حذف</button>
-      </div>`]));
+    rows.map(i => {
+      const dep = typeof getInvoiceDepletionInfo === "function"
+        ? getInvoiceDepletionInfo(i)
+        : { isNearDepletion: false, level: "normal", remainingPct: 0, rowClass: "" };
+      const remCell = dep.isNearDepletion
+        ? `<b>${n(i.remaining)}</b> <span class="${dep.level === "critical" ? "tag-bad" : "tag-warn"}">(${esc(dep.remainingPct)}% متبقية)</span>`
+        : `<b>${n(i.remaining)}</b>`;
+      return {
+        rowId: i.id,
+        className: dep.rowClass,
+        cells: [
+          `${esc(i.invoice_no)}/${esc(i.invoice_year)}`,
+          esc(i.invoice_date || ""),
+          esc(`${i.client_name || ""} ${i.farmer_name || ""}`.trim()),
+          esc(i.product_name),
+          n(i.qty),
+          n(i.taken),
+          remCell,
+          `<div class="action-group">
+            <button type="button" class="f" data-inv-notes="${esc(i.id)}">ملاحظات</button>
+            <button type="button" class="f" data-edit-inv="${esc(i.id)}">تعديل</button>
+            <button type="button" class="f btn-danger" data-del-inv="${esc(i.id)}">حذف</button>
+          </div>`
+        ]
+      };
+    }));
 }
 $("#q").oninput = drawInvoices;
 let st = "all", invView = [], logRows = [], logView = [], logFiltered = [];
@@ -682,26 +903,35 @@ $("#invT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delInv;
     const inv = invoices.find(x => String(x.id) === String(id));
-    if (!inv || !confirm("نقل سطر الفاتورة إلى سلة المحذوفات؟")) return;
-    let rawPayload = null;
-    try {
-      const { data } = await sb.from("invoices").select("*").eq("id", id).maybeSingle();
-      if (data) rawPayload = data;
-    } catch (_) {}
-    if (!rawPayload) {
-      const { taken, remaining, product_name, ...rest } = inv;
-      rawPayload = rest;
-    }
-    const res = await softDeleteItem({
-      entityType: "فاتورة",
-      tableName: "invoices",
-      entityLabel: `فاتورة ${inv.invoice_no}/${inv.invoice_year} — ${inv.farmer_name || ""}`,
-      originalId: id,
-      payload: rawPayload
+    if (!inv) return;
+    const ok = await confirmDelete("نقل سطر الفاتورة إلى سلة المحذوفات؟", {
+      details: `فاتورة ${inv.invoice_no}/${inv.invoice_year} — ${inv.farmer_name || ""} (${inv.product_name || ""})`
     });
-    if (!res.ok) return toast(res.error?.code === "23503" ? "لا يمكن الحذف: توجد تسليمات مرتبطة بهذه الفاتورة" : (res.error?.message || "تعذّر الحذف"), 1);
-    toast("تم نقل الفاتورة إلى سلة المحذوفات (يمكنك استرجاعها لاحقاً)");
-    loadInvoices();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      let rawPayload = null;
+      try {
+        const { data } = await sb.from("invoices").select("*").eq("id", id).maybeSingle();
+        if (data) rawPayload = data;
+      } catch (_) {}
+      if (!rawPayload) {
+        const { taken, remaining, product_name, ...rest } = inv;
+        rawPayload = rest;
+      }
+      const res = await softDeleteItem({
+        entityType: "فاتورة",
+        tableName: "invoices",
+        entityLabel: `فاتورة ${inv.invoice_no}/${inv.invoice_year} — ${inv.farmer_name || ""}`,
+        originalId: id,
+        payload: rawPayload
+      });
+      if (!res.ok) return toast(res.error?.code === "23503" ? "لا يمكن الحذف: توجد تسليمات مرتبطة بهذه الفاتورة" : (res.error?.message || "تعذّر الحذف"), 1);
+      toast("تم نقل الفاتورة إلى سلة المحذوفات (يمكنك استرجاعها لاحقاً)");
+      loadInvoices();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 $("#cancelInvEdit").onclick = () => { $("#invEditBox").hidden = true; $("#fInvEdit").reset(); };
@@ -783,18 +1013,27 @@ $("#logT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delLog;
     const row = logRows.find(x => String(x.id) === String(id));
-    if (!row || !confirm("نقل عملية التسليم هذه إلى سلة المحذوفات؟")) return;
+    if (!row) return;
     const i = row.invoices || {};
-    const res = await softDeleteItem({
-      entityType: "عملية تسليم",
-      tableName: "withdrawals",
-      entityLabel: `تسليم ${n(row.qty)} قنطار · فاتورة ${i.invoice_no || row.invoice_id || ""}`,
-      originalId: id,
-      payload: row
+    const ok = await confirmDelete("نقل عملية التسليم هذه إلى سلة المحذوفات؟", {
+      details: `الكمية: ${n(row.qty)} قنطار · فاتورة ${i.invoice_no || row.invoice_id || ""}`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    toast("تم نقل التسليم إلى سلة المحذوفات");
-    loadLog();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const res = await softDeleteItem({
+        entityType: "عملية تسليم",
+        tableName: "withdrawals",
+        entityLabel: `تسليم ${n(row.qty)} قنطار · فاتورة ${i.invoice_no || row.invoice_id || ""}`,
+        originalId: id,
+        payload: row
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      toast("تم نقل التسليم إلى سلة المحذوفات");
+      loadLog();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 $("#cancelLogEdit").onclick = () => { $("#logEditBox").hidden = true; $("#fLogEdit").reset(); };
@@ -851,9 +1090,9 @@ let CT = [];
 const catBoxes = sel => CT.map(c => `<label><input type="checkbox" class="pc" value="${esc(c.id)}"${sel.includes(c.id) ? " checked" : ""}>${esc(c.name)}</label>`).join("");
 const catOpts = cur => CT.map(c => `<option value="${esc(c.id)}"${c.id === cur ? " selected" : ""}>${esc(c.name)}</option>`).join("");
 const btns = id => `<div class="action-group"><button class="p" data-id="${esc(id)}">حفظ</button> <button class="f btn-danger" data-id="${esc(id)}" data-act="del">حذف</button></div>`;
-function isMissingLossColumnError(err) {
+function isMissingProductMetaColumnError(err) {
   const msg = String(err?.message || "").toLowerCase();
-  return msg.includes("normal_loss_pct") || err?.code === "PGRST204";
+  return msg.includes("normal_loss_pct") || msg.includes("bag_weight_kg") || msg.includes("default_unit") || err?.code === "PGRST204";
 }
 
 async function loadCatalogTab() {
@@ -870,14 +1109,26 @@ async function loadCatalogTab() {
     `<input type="checkbox" data-a${x.active ? " checked" : ""}>`, btns(x.id)]));
   $("#cT").innerHTML = tbl(["النوع", ""], c.data.map(x => [`<input data-n value="${esc(x.name)}">`, btns(x.id)]));
   const lossMap = readProductLossPctMap();
-  $("#prT").innerHTML = tbl(["المنتج", "النوع", "مدة التوريد (يوم)", "احتياطي (يوم)", "معدل الفقد العادي (%)", ""], p.data.map(x => {
+  const unitMap = typeof readProductUnitsMap === "function" ? readProductUnitsMap() : {};
+  $("#prT").innerHTML = tbl(["المنتج", "النوع", "التوريد (يوم)", "احتياطي (يوم)", "الفقد العادي (%)", "وزن الكيس (كغ)", "الوحدة الافتراضية", "معامل التحويل", ""], p.data.map(x => {
     const pctVal = getProductNormalLossPct(x, lossMap);
+    const meta = typeof getProductUnitMeta === "function" ? getProductUnitMeta(x, unitMap) : { bag_weight_kg: 50, default_unit: "qtx" };
+    const ratioTxt = meta.bag_weight_kg > 0
+      ? `1 قنطار = ${n(Number((100 / meta.bag_weight_kg).toFixed(2)))} كيس`
+      : "سائب (بدون أكياس)";
     return [
       `<input data-pn value="${esc(x.name)}">`,
       `<select data-c><option value="">—</option>${catOpts(x.category_id)}</select>`,
-      `<input type="number" data-ld min="0" value="${esc(x.lead_days)}" style="width:80px">`,
-      `<input type="number" data-sd min="0" value="${esc(x.safety_days)}" style="width:80px">`,
-      `<input type="number" data-nlp step="0.01" min="0" max="100" value="${esc(pctVal)}" style="width:86px">`,
+      `<input type="number" data-ld min="0" value="${esc(x.lead_days)}" style="width:74px">`,
+      `<input type="number" data-sd min="0" value="${esc(x.safety_days)}" style="width:74px">`,
+      `<input type="number" data-nlp step="0.01" min="0" max="100" value="${esc(pctVal)}" style="width:78px">`,
+      `<input type="number" data-bw step="0.1" min="0" value="${esc(meta.bag_weight_kg)}" style="width:82px" title="0 = سائب بدون أكياس">`,
+      `<select data-du style="min-width:104px">
+        <option value="qtx"${meta.default_unit === "qtx" ? " selected" : ""}>قنطار (100 كغ)</option>
+        <option value="bag"${meta.default_unit === "bag" ? " selected" : ""}${meta.bag_weight_kg <= 0 ? " disabled" : ""}>كيس</option>
+        <option value="ton"${meta.default_unit === "ton" ? " selected" : ""}>طن (10 قنطار)</option>
+      </select>`,
+      `<small class="unit-sub">${esc(ratioTxt)}</small>`,
       `<button class="p" data-id="${esc(x.id)}">حفظ</button>`
     ];
   }));
@@ -902,30 +1153,55 @@ $("#fpr").onsubmit = async e => {
   const f = Object.fromEntries(new FormData(e.target));
   const pct = f.normal_loss_pct !== "" ? Number(f.normal_loss_pct) : 0;
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return toast("أدخل نسبة فقد عادي صالحة بين 0 و 100%", 1);
+  const bw = f.bag_weight_kg !== "" ? Number(f.bag_weight_kg) : 50;
+  if (!Number.isFinite(bw) || bw < 0) return toast("أدخل وزن كيس صالحاً (0 للسائب أو أكبر من 0)", 1);
+  let du = f.default_unit || "qtx";
+  if (bw <= 0 && du === "bag") du = "qtx";
   const payload = {
     name: f.name.trim(),
     category_id: +f.category_id,
     lead_days: +f.lead_days,
     safety_days: +f.safety_days,
-    normal_loss_pct: Number(pct.toFixed(2))
+    normal_loss_pct: Number(pct.toFixed(2)),
+    bag_weight_kg: Number(bw.toFixed(2)),
+    default_unit: du
   };
   let res = await sb.from("products").insert(payload).select().single();
   let usedFallback = false;
-  if (res.error && isMissingLossColumnError(res.error)) {
+  if (res.error && isMissingProductMetaColumnError(res.error)) {
     usedFallback = true;
-    const { normal_loss_pct, ...stripped } = payload;
-    res = await sb.from("products").insert(stripped).select().single();
+    const { bag_weight_kg, default_unit, ...withLoss } = payload;
+    res = await sb.from("products").insert(withLoss).select().single();
+    if (res.error && isMissingProductMetaColumnError(res.error)) {
+      const { normal_loss_pct, ...coreOnly } = withLoss;
+      res = await sb.from("products").insert(coreOnly).select().single();
+    }
   }
   if (res.error) return toast(res.error.code === "23505" ? "الاسم مستعمل من قبل" : res.error.message, 1);
   saveProductLossPctMap([{ id: res.data?.id, name: payload.name, normal_loss_pct: payload.normal_loss_pct }]);
-  toast(usedFallback ? "تمت الإضافة (حُفظ معدل الفقد محلياً — نفّذ supabase-ops.sql للمزامنة)" : "تمت الإضافة");
+  if (typeof saveProductUnitsMap === "function") {
+    saveProductUnitsMap([{ id: res.data?.id, name: payload.name, bag_weight_kg: payload.bag_weight_kg, default_unit: payload.default_unit }]);
+  }
+  toast(usedFallback ? "تمت الإضافة (حُفظت إعدادات الوحدات/الفقد محلياً — نفّذ supabase-ops.sql للمزامنة)" : "تمت الإضافة");
   e.target.reset();
+  if ($("#fpr [name=bag_weight_kg]")) $("#fpr [name=bag_weight_kg]").value = "50";
   loadCatalogTab();
 };
 $("#wT").onclick = async e => {
   const b = e.target.closest("button[data-id]"); if (!b) return;
   const tr = b.closest("tr"), id = +b.dataset.id;
-  if (b.dataset.act === "del") return confirm("حذف المخزن؟") && run(sb.from("warehouses").delete().eq("id", id), "تم الحذف");
+  if (b.dataset.act === "del") {
+    const wName = tr.querySelector("[data-n]")?.value?.trim() || String(id);
+    const ok = await confirmDelete("هل تريد حذف هذا المخزن نهائياً؟", { details: `المخزن: ${wName}` });
+    if (!ok) return;
+    b.disabled = true;
+    try {
+      await run(sb.from("warehouses").delete().eq("id", id), "تم الحذف");
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
   const { error } = await sb.from("warehouses").update({ name: tr.querySelector("[data-n]").value.trim(), location: tr.querySelector("[data-l]").value || null, active: tr.querySelector("[data-a]").checked }).eq("id", id);
   if (error) return toast(error.message, 1);
   const { error: delErr } = await sb.from("warehouse_categories").delete().eq("warehouse_id", id);
@@ -937,10 +1213,21 @@ $("#wT").onclick = async e => {
   }
   toast("تم الحفظ"); loadCatalogTab();
 };
-$("#cT").onclick = e => {
+$("#cT").onclick = async e => {
   const b = e.target.closest("button[data-id]"); if (!b) return;
   const id = +b.dataset.id;
-  if (b.dataset.act === "del") return confirm("حذف النوع؟") && run(sb.from("product_categories").delete().eq("id", id), "تم الحذف");
+  if (b.dataset.act === "del") {
+    const cName = b.closest("tr")?.querySelector("[data-n]")?.value?.trim() || String(id);
+    const ok = await confirmDelete("هل تريد حذف هذا النوع؟", { details: `النوع: ${cName}` });
+    if (!ok) return;
+    b.disabled = true;
+    try {
+      await run(sb.from("product_categories").delete().eq("id", id), "تم الحذف");
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
   run(sb.from("product_categories").update({ name: b.closest("tr").querySelector("[data-n]").value.trim() }).eq("id", id), "تم الحفظ");
 };
 $("#prT").onclick = async e => {
@@ -950,23 +1237,36 @@ $("#prT").onclick = async e => {
   const name = tr.querySelector("[data-pn]").value.trim();
   const pct = Number(tr.querySelector("[data-nlp]")?.value ?? 0);
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return toast("أدخل نسبة فقد عادي صالحة بين 0 و 100%", 1);
+  const bw = Number(tr.querySelector("[data-bw]")?.value ?? 50);
+  if (!Number.isFinite(bw) || bw < 0) return toast("أدخل وزن كيس صالحاً (0 للسائب أو أكبر من 0)", 1);
+  let du = tr.querySelector("[data-du]")?.value || "qtx";
+  if (bw <= 0 && du === "bag") du = "qtx";
   const payload = {
     name,
     category_id: tr.querySelector("[data-c]").value || null,
     lead_days: +tr.querySelector("[data-ld]").value,
     safety_days: +tr.querySelector("[data-sd]").value,
-    normal_loss_pct: Number(pct.toFixed(2))
+    normal_loss_pct: Number(pct.toFixed(2)),
+    bag_weight_kg: Number(bw.toFixed(2)),
+    default_unit: du
   };
   let res = await sb.from("products").update(payload).eq("id", id);
   let usedFallback = false;
-  if (res.error && isMissingLossColumnError(res.error)) {
+  if (res.error && isMissingProductMetaColumnError(res.error)) {
     usedFallback = true;
-    const { normal_loss_pct, ...stripped } = payload;
-    res = await sb.from("products").update(stripped).eq("id", id);
+    const { bag_weight_kg, default_unit, ...withLoss } = payload;
+    res = await sb.from("products").update(withLoss).eq("id", id);
+    if (res.error && isMissingProductMetaColumnError(res.error)) {
+      const { normal_loss_pct, ...coreOnly } = withLoss;
+      res = await sb.from("products").update(coreOnly).eq("id", id);
+    }
   }
   if (res.error) return toast(res.error.message, 1);
   saveProductLossPctMap([{ id, name, normal_loss_pct: payload.normal_loss_pct }]);
-  toast(usedFallback ? "تم الحفظ (معدل الفقد محفوظ محلياً — نفّذ supabase-ops.sql)" : "تم الحفظ");
+  if (typeof saveProductUnitsMap === "function") {
+    saveProductUnitsMap([{ id, name, bag_weight_kg: payload.bag_weight_kg, default_unit: payload.default_unit }]);
+  }
+  toast(usedFallback ? "تم الحفظ (إعدادات الوحدات/الفقد محفوظة محلياً — نفّذ supabase-ops.sql)" : "تم الحفظ");
   loadCatalogTab();
 };
 
@@ -980,12 +1280,111 @@ const ADJ_LABELS = {
   returned_farmer: "مرتجع من فلاح (+)"
 };
 
+function syncAdjTypeCatalog(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  adjTypeRows = items;
+  items.forEach(t => {
+    if (t.code && t.label) ADJ_LABELS[t.code] = t.label;
+  });
+  const formSel = $("#fAdj [name=adjustment_type]");
+  if (formSel) {
+    const cur = formSel.value;
+    formSel.innerHTML = items.map(t => `<option value="${esc(t.code)}">${esc(t.label)}</option>`).join("");
+    if (cur && items.some(t => t.code === cur)) formSel.value = cur;
+  }
+  const filterSel = $("#adjTypeFilter");
+  if (filterSel) {
+    const curF = filterSel.value;
+    filterSel.innerHTML = '<option value="">كل الحركات</option>' + items.map(t => `<option value="${esc(t.code)}">${esc(t.label)}</option>`).join("");
+    if (curF && items.some(t => t.code === curF)) filterSel.value = curF;
+  }
+}
+
+function renderAdjTypeChips() {
+  const box = $("#adjTypeModalList");
+  if (!box) return;
+  const list = adjTypeRows.length ? adjTypeRows : (typeof DEFAULT_DB_LOOKUPS !== "undefined" ? DEFAULT_DB_LOOKUPS.stock_adjustment_types : []);
+  box.innerHTML = list.map(t => `<span class="lookup-chip">${esc(t.label)} <small style="color:var(--mu)">(${t.effect === "in" ? "+" : "-"})</small></span>`).join("");
+}
+
+$("#addAdjTypeBtn")?.addEventListener("click", () => {
+  $("#adjTypeLabelInput").value = "";
+  $("#adjTypeEffectInput").value = "out";
+  $("#adjTypeLossInput").checked = false;
+  renderAdjTypeChips();
+  $("#adjTypeModal").hidden = false;
+  requestAnimationFrame(() => $("#adjTypeLabelInput").focus());
+});
+$("#closeAdjTypeModalBtn")?.addEventListener("click", () => { $("#adjTypeModal").hidden = true; });
+$("#cancelAdjTypeBtn")?.addEventListener("click", () => { $("#adjTypeModal").hidden = true; });
+$("#adjTypeModal")?.addEventListener("click", e => {
+  if (e.target === $("#adjTypeModal")) $("#adjTypeModal").hidden = true;
+});
+$("#fAdjType")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const label = $("#adjTypeLabelInput").value.trim();
+  if (!label) return toast("أدخل اسم نوع التسوية أولاً", 1);
+  const effect = $("#adjTypeEffectInput").value === "in" ? "in" : "out";
+  const is_loss = $("#adjTypeLossInput").checked;
+  const res = await addDbLookupItem("stock_adjustment_types", { label, effect, is_loss });
+  if (!res.ok) return toast(res.error?.message || "تعذّر الحفظ في قاعدة البيانات", 1);
+  syncAdjTypeCatalog(res.items);
+  if (res.item?.code && $("#fAdj [name=adjustment_type]")) {
+    $("#fAdj [name=adjustment_type]").value = res.item.code;
+  }
+  updateAdjTolerancePreview();
+  $("#adjTypeModal").hidden = true;
+  toast(res.remote ? `تمت إضافة «${label}» وحفظها في قاعدة البيانات ✓` : `تمت إضافة «${label}» (نفّذ supabase-ops.sql للمزامنة السحابية)`);
+});
+
+function getAdjProductMeta() {
+  const pName = ($("#fAdj [name=product_name]")?.value || "").trim();
+  const pObj = productCatalogRows.find(p => String(p.name || "").trim().toUpperCase() === pName.toUpperCase()) || pName;
+  return typeof getProductUnitMeta === "function" ? getProductUnitMeta(pObj) : { bag_weight_kg: 50, default_unit: "qtx" };
+}
+
+function getAdjQtyConversion() {
+  const meta = getAdjProductMeta();
+  const rawQty = Number($("#fAdj [name=qty]")?.value || 0);
+  const unit = $("#adjUnitSelect")?.value || "qtx";
+  return typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: rawQty, fromUnit: unit, bagWeightKg: meta.bag_weight_kg })
+    : { valid: Number.isFinite(rawQty), qtx: rawQty, bagWeightKg: meta.bag_weight_kg, fromUnit: unit, error: "" };
+}
+
+function syncAdjUnitSelect(forceDefault = false) {
+  const sel = $("#adjUnitSelect");
+  if (!sel || typeof unitSelectOptionsHtml !== "function") return;
+  const meta = getAdjProductMeta();
+  const chosen = forceDefault ? (meta.default_unit || "qtx") : (sel.value || meta.default_unit || "qtx");
+  sel.innerHTML = unitSelectOptionsHtml(chosen, meta.bag_weight_kg);
+  updateAdjUnitHint();
+}
+
+function updateAdjUnitHint() {
+  const hint = $("#adjUnitHint");
+  if (!hint) return;
+  const rawStr = $("#fAdj [name=qty]")?.value;
+  if (!rawStr) { hint.textContent = ""; hint.classList.remove("is-err"); return; }
+  const conv = getAdjQtyConversion();
+  if (!conv.valid) {
+    hint.textContent = conv.error || "كمية غير صالحة";
+    hint.classList.add("is-err");
+    return;
+  }
+  hint.classList.remove("is-err");
+  hint.textContent = typeof formatUnitEquivalents === "function"
+    ? `= ${formatUnitEquivalents({ qtx: conv.qtx, bagWeightKg: conv.bagWeightKg })}`
+    : `${n(conv.qtx)} قنطار`;
+}
+
 function cancelAdjEdit() {
   editingAdjId = null;
   $("#adjEditBanner").hidden = true;
   $("#fAdj").reset();
   $("#fAdj [name=adj_date]").value = today();
   $("#fAdj [name=amount_dzd]").value = "0";
+  syncAdjUnitSelect(true);
   if ($("#adjTolerancePreview")) { $("#adjTolerancePreview").hidden = true; $("#adjTolerancePreview").innerHTML = ""; }
   requestAnimationFrame(() => { $("#submitAdjBtn").textContent = "تسجيل التسوية"; });
 }
@@ -993,12 +1392,17 @@ $("#cancelAdjEdit").onclick = cancelAdjEdit;
 
 let adjBaseStockRows = [];
 function updateAdjTolerancePreview() {
+  updateAdjUnitHint();
   const box = $("#adjTolerancePreview");
   if (!box) return;
   const tp = $("#fAdj [name=adjustment_type]")?.value || "";
   const pName = ($("#fAdj [name=product_name]")?.value || "").trim();
-  const qVal = Number($("#fAdj [name=qty]")?.value || 0);
-  if ((tp !== "damaged" && tp !== "lost") || !pName || !(qVal > 0)) {
+  const conv = getAdjQtyConversion();
+  const qVal = conv.valid ? conv.qtx : 0;
+  const isLoss = typeof isLossStockAdjustment === "function"
+    ? isLossStockAdjustment(tp, adjTypeRows)
+    : (tp === "damaged" || tp === "lost");
+  if (!isLoss || !pName || !(qVal > 0)) {
     box.hidden = true;
     box.innerHTML = "";
     return;
@@ -1009,7 +1413,12 @@ function updateAdjTolerancePreview() {
     .filter(r => String(r.name || "").trim().toUpperCase() === pKey)
     .reduce((s, r) => s + Number(r.received || 0), 0);
   const existingLoss = adjRows
-    .filter(r => String(r.id) !== String(editingAdjId) && (r.adjustment_type === "damaged" || r.adjustment_type === "lost") && String(r.product_name || "").trim().toUpperCase() === pKey)
+    .filter(r => {
+      const rIsLoss = typeof isLossStockAdjustment === "function"
+        ? isLossStockAdjustment(r.adjustment_type, adjTypeRows)
+        : (r.adjustment_type === "damaged" || r.adjustment_type === "lost");
+      return String(r.id) !== String(editingAdjId) && rIsLoss && String(r.product_name || "").trim().toUpperCase() === pKey;
+    })
     .reduce((s, r) => s + Number(r.qty || 0), 0);
   const pObj = productCatalogRows.find(p => String(p.name || "").trim().toUpperCase() === pKey);
   const pct = pObj ? getProductNormalLossPct(pObj) : getProductNormalLossPct(pKey);
@@ -1033,7 +1442,8 @@ function updateAdjTolerancePreview() {
 
 ["qty", "unit_price"].forEach(name => {
   $("#fAdj [name=" + name + "]").addEventListener("input", () => {
-    const q = Number($("#fAdj [name=qty]").value || 0);
+    const conv = getAdjQtyConversion();
+    const q = conv.valid ? conv.qtx : 0;
     const up = Number($("#fAdj [name=unit_price]").value || 0);
     if (q > 0 && up > 0) {
       $("#fAdj [name=amount_dzd]").value = String(Number((q * up).toFixed(2)));
@@ -1041,20 +1451,34 @@ function updateAdjTolerancePreview() {
     updateAdjTolerancePreview();
   });
 });
+$("#adjUnitSelect")?.addEventListener("change", () => {
+  const conv = getAdjQtyConversion();
+  const q = conv.valid ? conv.qtx : 0;
+  const up = Number($("#fAdj [name=unit_price]").value || 0);
+  if (q > 0 && up > 0) {
+    $("#fAdj [name=amount_dzd]").value = String(Number((q * up).toFixed(2)));
+  }
+  updateAdjTolerancePreview();
+});
 $("#fAdj [name=adjustment_type]")?.addEventListener("change", updateAdjTolerancePreview);
-$("#fAdj [name=product_name]")?.addEventListener("input", updateAdjTolerancePreview);
+$("#fAdj [name=product_name]")?.addEventListener("input", () => {
+  syncAdjUnitSelect(editingAdjId == null);
+  updateAdjTolerancePreview();
+});
 
 async function loadAdjustments() {
-  const [whRes, prRes, stockRes, adjRes] = await Promise.all([
+  const [whRes, prRes, stockRes, adjRes, adjTypesRes] = await Promise.all([
     sb.from("warehouses").select("id,name").order("name"),
     fetchProductsWithLossSafe(),
     sb.from("stock_analysis").select("wid,name,received").order("name"),
-    fetchAdjustmentsList()
+    fetchAdjustmentsList(),
+    typeof loadDbLookup === "function" ? loadDbLookup("stock_adjustment_types", { force: true }) : Promise.resolve([])
   ]);
   const whList = whRes.data || [];
   const prList = prRes.data || [];
   if (!prRes.error && Array.isArray(prList)) productCatalogRows = prList;
   if (!stockRes.error && Array.isArray(stockRes.data)) adjBaseStockRows = stockRes.data;
+  if (Array.isArray(adjTypesRes) && adjTypesRes.length) syncAdjTypeCatalog(adjTypesRes);
   $("#adjWh").innerHTML = '<option value="">— المخزن الرئيسي —</option>' + whList.map(w => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("");
   $("#adjPl").innerHTML = prList.map(p => `<option value="${esc(p.name)}">`).join("");
   adjRows = adjRes.rows || [];
@@ -1106,7 +1530,7 @@ function renderAdjustments() {
   $("#adjCards").innerHTML = [
     ["إجمالي التالف (قنطار)", n(damagedQ)],
     ["الضائع وعجز الجرد (قنطار)", n(lostQ)],
-    ["المرتجع (قنطار)", n(returnedQ)],
+    ["المرتجع والتسويات الأخرى", n(returnedQ)],
     ["تنبيهات تجاوز الفقد العادي", abnormalItems.length ? `${abnormalItems.length} صنف ⚠` : (normalItems.length ? `0 (طبيعي ✓)` : "0")],
     [canFin ? "إجمالي المبلغ المسجّل (دج)" : "عدد تسويات الجرد", canFin ? n(totalAmt) : rows.length]
   ].map(([l, v]) => `<div class="card"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
@@ -1116,19 +1540,28 @@ function renderAdjustments() {
     rows.map(r => {
       const pKey = String(r.product_name || "").trim().toUpperCase();
       const ev = lossEvalMap.get(pKey);
-      const isLossType = r.adjustment_type === "damaged" || r.adjustment_type === "lost";
-      let tolBadge = `<span style="color:var(--mu)">مرتجع</span>`;
+      const isLossType = typeof isLossStockAdjustment === "function"
+        ? isLossStockAdjustment(r.adjustment_type, adjTypeRows)
+        : (r.adjustment_type === "damaged" || r.adjustment_type === "lost");
+      const isAddType = typeof isAddStockAdjustment === "function"
+        ? isAddStockAdjustment(r.adjustment_type, adjTypeRows)
+        : r.adjustment_type === "returned_farmer";
+      let tolBadge = `<span style="color:var(--mu)">${isAddType ? "إضافة للمخزون" : "تسوية / مرتجع"}</span>`;
       if (isLossType && ev) {
         tolBadge = ev.withinNormal
           ? `<span class="tag-ok">ضمن العادي (≤ ${n(ev.normalLossPct)}%)</span>`
           : `<span class="tag-bad">تجاوز المسموح (+${n(ev.excessQty)})</span>`;
       }
+      const bw = typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(r.product_name) : 50;
+      const eqTxt = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: r.qty, bagWeightKg: bw, excludeUnit: "qtx" })
+        : "";
       return [
         esc(r.adj_date),
-        `<span class="${r.adjustment_type === "returned_farmer" ? "" : "warn"}">${esc(ADJ_LABELS[r.adjustment_type] || r.adjustment_type)}</span>`,
+        `<span class="${isAddType ? "" : "warn"}">${esc(ADJ_LABELS[r.adjustment_type] || getLookupLabel(adjTypeRows, r.adjustment_type, r.adjustment_type))}</span>`,
         `<b>${esc(r.product_name)}</b>`,
         esc(r.warehouse_name || "—"),
-        `<b>${n(r.qty)}</b>`,
+        `<b>${n(r.qty)}</b>${eqTxt ? `<small class="unit-sub">${esc(eqTxt)}</small>` : ""}`,
         canFin ? n(r.amount_dzd || 0) : "—",
         esc(r.reason),
         esc(r.ref_doc || "—"),
@@ -1152,7 +1585,9 @@ $("#xAdj").onclick = () => csv("stock-adjustments",
 $("#fAdj").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  const qVal = Number(f.qty);
+  const conv = getAdjQtyConversion();
+  if (!conv.valid) return toast(conv.error || "وحدة القياس غير صالحة لهذا الصنف", 1);
+  const qVal = conv.qtx;
   const upVal = f.unit_price !== "" ? Number(f.unit_price) : 0;
   const amtVal = Number(f.amount_dzd || 0);
   if (!Number.isFinite(qVal) || qVal <= 0) return toast("أدخل كمية صالحة أكبر من الصفر", 1);
@@ -1204,6 +1639,7 @@ $("#fAdj").onsubmit = async e => {
   e.target.reset();
   $("#fAdj [name=adj_date]").value = today();
   $("#fAdj [name=amount_dzd]").value = "0";
+  syncAdjUnitSelect(true);
   renderAdjustments();
 };
 
@@ -1219,11 +1655,16 @@ $("#adjT").onclick = async e => {
     $("#fAdj [name=adjustment_type]").value = r.adjustment_type || "damaged";
     $("#fAdj [name=product_name]").value = r.product_name || "";
     $("#adjWh").value = r.warehouse_id != null ? String(r.warehouse_id) : "";
+    const bw = typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(r.product_name) : 50;
+    if ($("#adjUnitSelect") && typeof unitSelectOptionsHtml === "function") {
+      $("#adjUnitSelect").innerHTML = unitSelectOptionsHtml("qtx", bw);
+    }
     $("#fAdj [name=qty]").value = r.qty ?? "";
     $("#fAdj [name=unit_price]").value = r.unit_price ?? "";
     $("#fAdj [name=amount_dzd]").value = r.amount_dzd ?? 0;
     $("#fAdj [name=ref_doc]").value = r.ref_doc || "";
     $("#fAdj [name=reason]").value = r.reason || "";
+    updateAdjTolerancePreview();
     $("#submitAdjBtn").textContent = "حفظ التعديل";
     $("#adjustSec").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
@@ -1232,21 +1673,31 @@ $("#adjT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delAdj;
     const target = adjRows.find(x => String(x.id) === String(id));
-    if (!target || !confirm("نقل سجل التسوية هذا إلى سلة المحذوفات؟")) return;
-    const res = await softDeleteItem({
-      entityType: "تسوية جرد",
-      tableName: "stock_adjustments",
-      entityLabel: `${ADJ_LABELS[target.adjustment_type] || "تسوية"} · ${target.product_name} (${n(target.qty)})`,
-      originalId: id,
-      payload: target,
-      localOnly: !hasRemoteAdj
+    if (!target) return;
+    const typeLabel = ADJ_LABELS[target.adjustment_type] || getLookupLabel(adjTypeRows, target.adjustment_type, target.adjustment_type);
+    const ok = await confirmDelete("نقل سجل التسوية هذا إلى سلة المحذوفات؟", {
+      details: `${typeLabel} · ${target.product_name} (${n(target.qty)} قنطار)`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    adjRows = adjRows.filter(x => String(x.id) !== String(id));
-    writeLocalAdj(adjRows);
-    if (String(editingAdjId) === String(id)) cancelAdjEdit();
-    toast("تم نقل السجل إلى سلة المحذوفات");
-    renderAdjustments();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const res = await softDeleteItem({
+        entityType: "تسوية جرد",
+        tableName: "stock_adjustments",
+        entityLabel: `${typeLabel} · ${target.product_name} (${n(target.qty)})`,
+        originalId: id,
+        payload: target,
+        localOnly: !hasRemoteAdj
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      adjRows = adjRows.filter(x => String(x.id) !== String(id));
+      writeLocalAdj(adjRows);
+      if (String(editingAdjId) === String(id)) cancelAdjEdit();
+      toast("تم نقل السجل إلى سلة المحذوفات");
+      renderAdjustments();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 
@@ -1254,14 +1705,60 @@ $("#adjT").onclick = async e => {
 let hasRemoteTransfers = false;
 let transferWhList = [];
 
+function getTransferProductMeta() {
+  const pName = ($("#fTransfer [name=product_name]")?.value || "").trim();
+  const pObj = productCatalogRows.find(p => String(p.name || "").trim().toUpperCase() === pName.toUpperCase()) || pName;
+  return typeof getProductUnitMeta === "function" ? getProductUnitMeta(pObj) : { bag_weight_kg: 50, default_unit: "qtx" };
+}
+
+function getTransferQtyConversion() {
+  const meta = getTransferProductMeta();
+  const rawQty = Number($("#fTransfer [name=qty]")?.value || 0);
+  const unit = $("#trUnitSelect")?.value || "qtx";
+  return typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: rawQty, fromUnit: unit, bagWeightKg: meta.bag_weight_kg })
+    : { valid: Number.isFinite(rawQty), qtx: rawQty, bagWeightKg: meta.bag_weight_kg, fromUnit: unit, error: "" };
+}
+
+function syncTransferUnitSelect(forceDefault = false) {
+  const sel = $("#trUnitSelect");
+  if (!sel || typeof unitSelectOptionsHtml !== "function") return;
+  const meta = getTransferProductMeta();
+  const chosen = forceDefault ? (meta.default_unit || "qtx") : (sel.value || meta.default_unit || "qtx");
+  sel.innerHTML = unitSelectOptionsHtml(chosen, meta.bag_weight_kg);
+  updateTransferUnitHint();
+}
+
+function updateTransferUnitHint() {
+  const hint = $("#trUnitHint");
+  if (!hint) return;
+  const rawStr = $("#fTransfer [name=qty]")?.value;
+  if (!rawStr) { hint.textContent = ""; hint.classList.remove("is-err"); return; }
+  const conv = getTransferQtyConversion();
+  if (!conv.valid) {
+    hint.textContent = conv.error || "كمية غير صالحة";
+    hint.classList.add("is-err");
+    return;
+  }
+  hint.classList.remove("is-err");
+  hint.textContent = typeof formatUnitEquivalents === "function"
+    ? `= ${formatUnitEquivalents({ qtx: conv.qtx, bagWeightKg: conv.bagWeightKg })}`
+    : `${n(conv.qtx)} قنطار`;
+}
+
+$("#fTransfer [name=product_name]")?.addEventListener("input", () => syncTransferUnitSelect(true));
+$("#fTransfer [name=qty]")?.addEventListener("input", updateTransferUnitHint);
+$("#trUnitSelect")?.addEventListener("change", updateTransferUnitHint);
+
 async function loadTransfers() {
   const [whRes, prRes, trRes] = await Promise.all([
     sb.from("warehouses").select("id,name").eq("active", true).order("name"),
-    sb.from("products").select("id,name").order("name"),
+    fetchProductsWithLossSafe(),
     fetchTransfersList()
   ]);
   transferWhList = whRes.data || [];
   const prList = prRes.data || [];
+  if (!prRes.error && Array.isArray(prList)) productCatalogRows = prList;
   const whOpts = '<option value="">— اختر المخزن —</option>' + transferWhList.map(w => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("");
   $("#trFromWh").innerHTML = whOpts;
   $("#trToWh").innerHTML = whOpts;
@@ -1272,6 +1769,7 @@ async function loadTransfers() {
     ? "متصل بقاعدة البيانات Supabase ✓"
     : "حفظ محلي (لتفعيل المزامنة نفّذ supabase-ops.sql)";
   if (!$("#fTransfer [name=transfer_date]").value) $("#fTransfer [name=transfer_date]").value = today();
+  syncTransferUnitSelect(false);
   if (!stockRows.length) await loadStock().catch(() => {});
   renderTransfers();
 }
@@ -1296,17 +1794,23 @@ function renderTransfers() {
 
   $("#transfersT").innerHTML = tbl(
     ["التاريخ", "المنتج", "من المخزن", "إلى المخزن", "الكمية (قنطار)", "رقم الوثيقة", "السبب", "المستخدم", "إجراءات"],
-    rows.map(r => [
-      esc(r.transfer_date),
-      `<b>${esc(r.product_name)}</b>`,
-      esc(r.from_warehouse_name || "—"),
-      `<span class="tag-ok">${esc(r.to_warehouse_name || "—")}</span>`,
-      `<b>${n(r.qty)}</b>`,
-      esc(r.ref_doc || "—"),
-      esc(r.reason || "—"),
-      esc(r.created_by || "—"),
-      `<button type="button" class="f btn-danger" data-del-transfer="${esc(r.id)}">حذف</button>`
-    ])
+    rows.map(r => {
+      const bw = typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(r.product_name) : 50;
+      const eqTxt = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: r.qty, bagWeightKg: bw, excludeUnit: "qtx" })
+        : "";
+      return [
+        esc(r.transfer_date),
+        `<b>${esc(r.product_name)}</b>`,
+        esc(r.from_warehouse_name || "—"),
+        `<span class="tag-ok">${esc(r.to_warehouse_name || "—")}</span>`,
+        `<b>${n(r.qty)}</b>${eqTxt ? `<small class="unit-sub">${esc(eqTxt)}</small>` : ""}`,
+        esc(r.ref_doc || "—"),
+        esc(r.reason || "—"),
+        esc(r.created_by || "—"),
+        `<button type="button" class="f btn-danger" data-del-transfer="${esc(r.id)}">حذف</button>`
+      ];
+    })
   );
   if (typeof applyActionPermissions === "function") applyActionPermissions($("#transferSec"));
 }
@@ -1319,7 +1823,9 @@ $("#xTransfers").onclick = () => csv("warehouse-transfers",
 $("#fTransfer").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  const qtyVal = Number(f.qty);
+  const conv = getTransferQtyConversion();
+  if (!conv.valid) return toast(conv.error || "وحدة القياس غير صالحة لهذا الصنف", 1);
+  const qtyVal = conv.qtx;
   if (!Number.isFinite(qtyVal) || qtyVal <= 0) return toast("أدخل كمية تحويل صالحة أكبر من الصفر", 1);
   if (String(f.from_warehouse_id) === String(f.to_warehouse_id)) {
     return toast("يرجى اختيار مخزن وجهة مختلف عن مخزن المصدر", 1);
@@ -1361,6 +1867,7 @@ $("#fTransfer").onsubmit = async e => {
   writeLocalTransfers(transferRows);
   e.target.reset();
   $("#fTransfer [name=transfer_date]").value = today();
+  syncTransferUnitSelect(true);
   await loadStock();
   renderTransfers();
 };
@@ -1370,21 +1877,30 @@ $("#transfersT").onclick = async e => {
   if (!delBtn) return;
   const id = delBtn.dataset.delTransfer;
   const target = transferRows.find(x => String(x.id) === String(id));
-  if (!target || !confirm("نقل سجل التحويل هذا إلى سلة المحذوفات؟")) return;
-  const res = await softDeleteItem({
-    entityType: "تحويل مخزني",
-    tableName: "warehouse_transfers",
-    entityLabel: `تحويل ${target.product_name} (${n(target.qty)}) من ${target.from_warehouse_name || ""} إلى ${target.to_warehouse_name || ""}`,
-    originalId: id,
-    payload: target,
-    localOnly: !hasRemoteTransfers
+  if (!target) return;
+  const ok = await confirmDelete("نقل سجل التحويل هذا إلى سلة المحذوفات؟", {
+    details: `${target.product_name} (${n(target.qty)} قنطار) من ${target.from_warehouse_name || ""} إلى ${target.to_warehouse_name || ""}`
   });
-  if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-  transferRows = transferRows.filter(x => String(x.id) !== String(id));
-  writeLocalTransfers(transferRows);
-  toast("تم نقل التحويل إلى سلة المحذوفات");
-  await loadStock();
-  renderTransfers();
+  if (!ok) return;
+  delBtn.disabled = true;
+  try {
+    const res = await softDeleteItem({
+      entityType: "تحويل مخزني",
+      tableName: "warehouse_transfers",
+      entityLabel: `تحويل ${target.product_name} (${n(target.qty)}) من ${target.from_warehouse_name || ""} إلى ${target.to_warehouse_name || ""}`,
+      originalId: id,
+      payload: target,
+      localOnly: !hasRemoteTransfers
+    });
+    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+    transferRows = transferRows.filter(x => String(x.id) !== String(id));
+    writeLocalTransfers(transferRows);
+    toast("تم نقل التحويل إلى سلة المحذوفات");
+    await loadStock();
+    renderTransfers();
+  } finally {
+    delBtn.disabled = false;
+  }
 };
 
 // ----- سجل الناقلين والسائقين -----
@@ -1588,21 +2104,30 @@ $("#driversT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delDriver;
     const target = driverRows.find(x => String(x.id) === String(id));
-    if (!target || !confirm("نقل بيانات هذا السائق إلى سلة المحذوفات؟")) return;
-    const res = await softDeleteItem({
-      entityType: "سائق / ناقل",
-      tableName: "drivers_registry",
-      entityLabel: `${target.driver_name} (${target.truck_no || ""})`,
-      originalId: id,
-      payload: target,
-      localOnly: !hasRemoteDrivers
+    if (!target) return;
+    const ok = await confirmDelete("نقل بيانات هذا السائق إلى سلة المحذوفات؟", {
+      details: `${target.driver_name} (${target.truck_no || "بدون ترقيم"})`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    driverRows = driverRows.filter(x => String(x.id) !== String(id));
-    writeLocalDrivers(driverRows);
-    if (String(editingDriverId) === String(id)) cancelDriverEdit();
-    toast("تم نقل السائق إلى سلة المحذوفات");
-    renderDrivers();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const res = await softDeleteItem({
+        entityType: "سائق / ناقل",
+        tableName: "drivers_registry",
+        entityLabel: `${target.driver_name} (${target.truck_no || ""})`,
+        originalId: id,
+        payload: target,
+        localOnly: !hasRemoteDrivers
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      driverRows = driverRows.filter(x => String(x.id) !== String(id));
+      writeLocalDrivers(driverRows);
+      if (String(editingDriverId) === String(id)) cancelDriverEdit();
+      toast("تم نقل السائق إلى سلة المحذوفات");
+      renderDrivers();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 
@@ -1675,12 +2200,23 @@ $("#recycleT").onclick = async e => {
   if (purgeBtn) {
     const id = purgeBtn.dataset.purgeBin;
     const item = recycleRows.find(x => String(x.id) === String(id));
-    if (!item || !confirm("حذف هذا السجل نهائياً بلا رجعة؟")) return;
-    const res = await purgeRecycleItem(item);
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف النهائي", 1);
-    recycleRows = recycleRows.filter(x => String(x.id) !== String(id));
-    renderRecycleBin();
-    toast("تم الحذف النهائي من السلة");
+    if (!item) return;
+    const ok = await confirmDelete("حذف هذا السجل نهائياً بلا رجعة؟", {
+      title: "تأكيد الحذف النهائي",
+      details: `${item.entity_type || "سجل"}: ${item.entity_label || ""}`,
+      confirmLabel: "حذف نهائي"
+    });
+    if (!ok) return;
+    purgeBtn.disabled = true;
+    try {
+      const res = await purgeRecycleItem(item);
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف النهائي", 1);
+      recycleRows = recycleRows.filter(x => String(x.id) !== String(id));
+      renderRecycleBin();
+      toast("تم الحذف النهائي من السلة");
+    } finally {
+      purgeBtn.disabled = false;
+    }
   }
 };
 

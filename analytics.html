@@ -62,6 +62,16 @@
   </div>
 </section>
 
+<section id="dashWarehouseCardsSec" hidden>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)">
+    <div>
+      <h2 style="margin:0;padding:0;border:0">الكميات المتوفرة حالياً في كل مخزن</h2>
+      <span id="whCardsMeta" style="color:var(--mu);font-size:.83rem">إجمالي أرصدة الأسمدة حسب كل مخزن من بيانات stock_analysis</span>
+    </div>
+  </div>
+  <div class="wh-stock-cards" id="dashWarehouseCards"></div>
+</section>
+
 <section id="dashKpiSec" hidden>
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)">
     <div>
@@ -115,6 +125,17 @@
   <div id="monthly-receipts-chart-root"></div>
 </section>
 
+<section id="dashWeeklySec" hidden>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)">
+    <div>
+      <h2 style="margin:0;padding:0;border:0">إجمالي الكميات المسلمة أسبوعياً للفلاحين (تتبع ذروة التوزيع)</h2>
+      <span id="weeklyChartMeta" style="color:var(--mu);font-size:.83rem"></span>
+    </div>
+    <button type="button" class="p" id="exportWeeklyCsv">تصدير التسليمات الأسبوعية CSV</button>
+  </div>
+  <div id="weekly-deliveries-chart-root"></div>
+</section>
+
 <section id="dashYoYSec" hidden>
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)">
     <div>
@@ -140,6 +161,8 @@
   <div class="w" id="cropSummaryTable" style="margin-bottom:18px"></div>
   <h2>أرصدة المخازن والكميات المتبقية</h2>
   <div class="w" id="remainingSummaryTable" style="margin-bottom:18px"></div>
+  <h2>التقرير الأسبوعي لتسليمات الفلاحين</h2>
+  <div class="w" id="weeklySummaryTable" style="margin-bottom:18px"></div>
   <h2>التقرير الشهري للواردات والتسليمات</h2>
   <div class="w" id="monthlySummaryTable"></div>
 </section>
@@ -170,6 +193,7 @@ let RAW_ADJUSTMENTS = [];
 let RAW_DOSSIERS = [];
 let LAST_CROP_ROWS = [];
 let LAST_MONTHLY_ROWS = [];
+let LAST_WEEKLY_ROWS = [];
 let LAST_REMAINING_ROWS = [];
 let LAST_YOY_ROWS = [];
 let LAST_VALUATION = null;
@@ -376,6 +400,25 @@ function renderDashboard() {
 
   LAST_MONTHLY_ROWS = monthlyRows;
 
+  const weeklyRes = window.computeWeeklyDeliveries
+    ? window.computeWeeklyDeliveries({
+        withdrawals: filteredWithdrawals,
+        invoices: RAW_INVOICES
+      })
+    : {
+        items: [],
+        totalDeliveredQty: 0,
+        avgWeeklyQty: 0,
+        weeksCount: 0,
+        peakQty: 0,
+        peakWeekKey: "",
+        peakWeekLabel: "—",
+        peakRangeLabel: "—",
+        peakDeliveryCount: 0,
+        peakFarmerCount: 0
+      };
+  LAST_WEEKLY_ROWS = weeklyRes.items || [];
+
   // 3) KPI summary cards (Ops + CFO Financial KPIs)
   const totalReceived = monthlyRows.reduce((s, r) => s + r.receivedQty, 0);
   const totalInvoiced = cropAnalytics.totalInvoicedQty ?? cropRows.reduce((s, r) => s + r.invoicedQty, 0);
@@ -406,12 +449,14 @@ function renderDashboard() {
   const criticalItems = filteredStockRows.filter(r =>
     r.balance < threshold || (r.daily > 0 && r.balance <= r.reorder_point)
   );
+  const adjTypesList = window.__ANALYTICS_ADJ_TYPES || [];
   const adjTotals = RAW_ADJUSTMENTS.reduce((acc, a) => {
     const q = Number(a.qty || 0);
     const amt = Number(a.amount_dzd || 0);
     const tp = a.adjustment_type || a.adj_type;
     if (tp === "damaged") acc.damagedQty += q;
     else if (tp === "lost") acc.lostQty += q;
+    else if (typeof isLossStockAdjustment === "function" && isLossStockAdjustment(tp, adjTypesList)) acc.damagedQty += q;
     else acc.returnedQty += q;
     acc.totalAmountDzd += amt;
     acc.count += 1;
@@ -432,7 +477,10 @@ function renderDashboard() {
   });
   RAW_ADJUSTMENTS.forEach(a => {
     const tp = a.adjustment_type || a.adj_type;
-    if (tp !== "damaged" && tp !== "lost") return;
+    const isLoss = typeof isLossStockAdjustment === "function"
+      ? isLossStockAdjustment(tp, adjTypesList)
+      : (tp === "damaged" || tp === "lost");
+    if (!isLoss) return;
     const k = String(a.product_name || "").trim().toUpperCase();
     if (k) lossByProdDash.set(k, (lossByProdDash.get(k) || 0) + Number(a.qty || 0));
   });
@@ -487,6 +535,59 @@ function renderDashboard() {
     .map(([l, v]) => `<div class="card"><b>${esc(v)}</b><span>${esc(l)}</span></div>`)
     .join("");
 
+  const whCardsRes = window.computeWarehouseStockCards
+    ? window.computeWarehouseStockCards({
+        stockRows: RAW_STOCK_ANALYSIS,
+        warehouses: RAW_WAREHOUSES,
+        threshold,
+        productFilter: fProd
+      })
+    : { items: [], totalBalanceAll: 0, warehousesCount: 0 };
+
+  const whMetaEl = $("#whCardsMeta");
+  if (whMetaEl) {
+    whMetaEl.textContent = whCardsRes.warehousesCount
+      ? `${whCardsRes.warehousesCount} مخازن · الإجمالي المتوفر حالياً: ${n(whCardsRes.totalBalanceAll)} ${unit}${fProd ? ` · الصنف: ${fProd}` : ""}`
+      : "لا توجد أرصدة مخازن مسجلة في stock_analysis حالياً";
+  }
+
+  const whCardsEl = $("#dashWarehouseCards");
+  if (whCardsEl) {
+    if (!whCardsRes.items.length) {
+      whCardsEl.innerHTML = `<p class="empty-state">لا توجد بيانات متوفرة للمخازن في stock_analysis.</p>`;
+    } else {
+      whCardsEl.innerHTML = whCardsRes.items
+        .map((wh, idx) => {
+          const toneClass = `wh-tone-${idx % 6}`;
+          const isSelected = Boolean(fWh && wh.wid && String(wh.wid) === String(fWh));
+          const statusHtml = wh.status === "empty"
+            ? `<span class="wh-card-status tag-bad">نفد المخزون</span>`
+            : wh.status === "low"
+            ? `<span class="wh-card-status tag-warn">نقص (${wh.lowStockCount})</span>`
+            : `<span class="wh-card-status tag-ok">متوفر ✓</span>`;
+          const prodsHtml = wh.topProducts.length
+            ? wh.topProducts.map(p => `<div><b>${esc(p.name)}</b>: <span>${n(p.balance)} ${esc(unit)}</span></div>`).join("")
+            : `<span>لا توجد كميات متبقية حالياً</span>`;
+          return `
+            <button type="button" class="wh-stock-card ${toneClass}" data-wh-id="${esc(wh.wid)}" aria-pressed="${isSelected ? "true" : "false"}" title="${wh.wid ? "اضغط لتصفية لوحة البيانات حسب هذا المخزن" : ""}">
+              <div class="wh-card-head">
+                <span class="wh-card-name">${esc(wh.warehouse)}</span>
+                ${statusHtml}
+              </div>
+              <div class="wh-card-qty">${n(wh.totalBalance)} <small>${esc(unit)}</small></div>
+              <div class="wh-card-meta">
+                <span>الحصة: <b>${n(wh.sharePct)}%</b></span>
+                <span>الأصناف المتوفرة: <b>${wh.activeProductsCount}/${wh.productsCount}</b></span>
+                <span>الوارد: <b>${n(wh.totalReceived)}</b> · المسحوب: <b>${n(wh.totalWithdrawn)}</b></span>
+              </div>
+              <div class="wh-card-prods">${prodsHtml}</div>
+            </button>
+          `;
+        })
+        .join("");
+    }
+  }
+
   $("#cropChartMeta").textContent = cropRows.length
     ? `${cropRows.length} محصول · الفواتير ${n(totalInvoiced)} ${unit} · السحوبات ${n(totalWithdrawn)} ${unit} · المتبقي ${n(totalInvoiceRemaining)} ${unit}`
     : "لا توجد فواتير أو سحوبات مطابقة";
@@ -498,6 +599,13 @@ function renderDashboard() {
   $("#monthlyChartMeta").textContent = monthlyRows.length
     ? `${monthlyRows.length} شهر · إجمالي الوارد ${n(totalReceived)} ${unit}`
     : "لا توجد واردات شهرية مطابقة";
+
+  const weeklyMetaEl = $("#weeklyChartMeta");
+  if (weeklyMetaEl) {
+    weeklyMetaEl.textContent = weeklyRes.weeksCount
+      ? `${weeklyRes.weeksCount} أسبوع · إجمالي المسلم ${n(weeklyRes.totalDeliveredQty)} ${unit} · الذروة: ${weeklyRes.peakRangeLabel} (${n(weeklyRes.peakQty)} ${unit})`
+      : "لا توجد تسليمات أسبوعية مطابقة";
+  }
 
   const chartCropRows = canFinancials
     ? cropRows
@@ -511,6 +619,9 @@ function renderDashboard() {
   }
   if (window.renderMonthlyReceiptsChart) {
     window.renderMonthlyReceiptsChart({ items: monthlyRows, productKeys });
+  }
+  if (window.renderWeeklyDeliveriesChart) {
+    window.renderWeeklyDeliveriesChart(weeklyRes);
   }
 
   // 4) Decision-support summary tables
@@ -539,6 +650,11 @@ function renderDashboard() {
     ["السماد", "المخزن", `إجمالي الوارد (${unit})`, `إجمالي المسحوب (${unit})`, `الرصيد المتبقي (${unit})`, "الحالة"],
     filteredStockRows.map(r => {
       const bal = r.balance;
+      const prodMatch = (RAW_PRODUCTS || []).find(p => String(p.name || "").trim().toUpperCase() === String(r.name || "").trim().toUpperCase());
+      const bw = typeof getProductBagWeightKg === "function" ? getProductBagWeightKg(prodMatch || r.name) : 50;
+      const eq = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: bal, bagWeightKg: bw, excludeUnit: "qtx" })
+        : "";
       const badge = bal <= 0
         ? `<span class="tag-bad">نفد المخزون</span>`
         : bal < threshold
@@ -549,11 +665,32 @@ function renderDashboard() {
         esc(r.warehouse),
         n(r.received),
         n(r.withdrawn),
-        `<b>${n(bal)}</b>`,
+        `<div><b>${n(bal)}</b></div>${eq ? `<small class="unit-sub">${esc(eq)}</small>` : ""}`,
         badge
       ];
     })
   );
+
+  const weeklyTblEl = $("#weeklySummaryTable");
+  if (weeklyTblEl) {
+    weeklyTblEl.innerHTML = tbl(
+      ["الأسبوع", "الفترة", "عمليات التسليم", "عدد الفلاحين", `الكمية المسلمة (${unit})`, "السماد الأبرز", "الحالة"],
+      LAST_WEEKLY_ROWS.map(w => ({
+        className: w.isPeak ? "row-depleting-soon" : "",
+        cells: [
+          `<b>${esc(w.rangeLabel)}</b>`,
+          `<small style="color:var(--mu)">${esc(w.weekStart)} → ${esc(w.weekEnd)}</small>`,
+          w.deliveryCount,
+          w.farmerCount,
+          `<b>${n(w.withdrawnQty)}</b>`,
+          esc(w.topProduct),
+          w.isPeak
+            ? `<span class="tag-warn">★ ذروة التوزيع</span>`
+            : `<span style="color:var(--mu)">اعتـيادي</span>`
+        ]
+      }))
+    );
+  }
 
   $("#monthlySummaryTable").innerHTML = tbl(
     ["الشهر", "عمليات الوارد", `إجمالي الوارد (${unit})`, `إجمالي التسليمات (${unit})`, "صافي الرصيد الشهري", "السماد الأبرز وارداً"],
@@ -816,27 +953,38 @@ async function fetchStockInSafe() {
 }
 
 async function fetchProductsSafe() {
+  const unitMap = typeof readProductUnitsMap === "function" ? readProductUnitsMap() : {};
+  const lossMap = typeof readProductLossPctMap === "function" ? readProductLossPctMap() : {};
+  const hydrateUnits = rows => (rows || []).map(p => {
+    const meta = typeof getProductUnitMeta === "function" ? getProductUnitMeta(p, unitMap) : { bag_weight_kg: 50, default_unit: "qtx" };
+    return {
+      ...p,
+      bag_weight_kg: p.bag_weight_kg ?? meta.bag_weight_kg,
+      default_unit: p.default_unit || meta.default_unit,
+      normal_loss_pct: p.normal_loss_pct ?? (typeof getProductNormalLossPct === "function" ? getProductNormalLossPct(p, lossMap) : 0)
+    };
+  });
+
+  const fullUnits = await sb.from("products").select("id, name, unit_price, normal_loss_pct, bag_weight_kg, default_unit").order("name");
+  if (!fullUnits.error && Array.isArray(fullUnits.data)) {
+    if (typeof saveProductLossPctMap === "function") saveProductLossPctMap(fullUnits.data);
+    if (typeof saveProductUnitsMap === "function") saveProductUnitsMap(fullUnits.data);
+    return fullUnits;
+  }
   const full = await sb.from("products").select("id, name, unit_price, normal_loss_pct").order("name");
   if (!full.error && Array.isArray(full.data)) {
     if (typeof saveProductLossPctMap === "function") saveProductLossPctMap(full.data);
+    full.data = hydrateUnits(full.data);
     return full;
   }
   const rich = await sb.from("products").select("id, name, unit_price").order("name");
   if (!rich.error && Array.isArray(rich.data)) {
-    const map = typeof readProductLossPctMap === "function" ? readProductLossPctMap() : {};
-    rich.data = rich.data.map(p => ({
-      ...p,
-      normal_loss_pct: typeof getProductNormalLossPct === "function" ? getProductNormalLossPct(p, map) : 0
-    }));
+    rich.data = hydrateUnits(rich.data);
     return rich;
   }
   const basic = await sb.from("products").select("id, name").order("name");
   if (!basic.error && Array.isArray(basic.data)) {
-    const map = typeof readProductLossPctMap === "function" ? readProductLossPctMap() : {};
-    basic.data = basic.data.map(p => ({
-      ...p,
-      normal_loss_pct: typeof getProductNormalLossPct === "function" ? getProductNormalLossPct(p, map) : 0
-    }));
+    basic.data = hydrateUnits(basic.data);
   }
   return basic;
 }
@@ -894,10 +1042,18 @@ async function loadDashboardData(forceReload = false) {
       try { RAW_TRANSFERS = JSON.parse(localStorage.getItem("ccls_warehouse_transfers_v1") || "[]") || []; } catch (_) {}
     }
 
+    const adjTypesList = typeof loadDbLookup === "function"
+      ? await loadDbLookup("stock_adjustment_types", { force: true }).catch(() => [])
+      : [];
+    window.__ANALYTICS_ADJ_TYPES = adjTypesList;
+
     const adjDeltaMap = new Map();
     RAW_ADJUSTMENTS.forEach(a => {
       const tp = a.adjustment_type || a.adj_type;
-      const delta = tp === "returned_farmer" ? Number(a.qty || 0) : -Number(a.qty || 0);
+      const isAdd = typeof isAddStockAdjustment === "function"
+        ? isAddStockAdjustment(tp, adjTypesList)
+        : tp === "returned_farmer";
+      const delta = isAdd ? Number(a.qty || 0) : -Number(a.qty || 0);
       const k = `${a.warehouse_id || ""}|${String(a.product_name || "").trim().toUpperCase()}`;
       adjDeltaMap.set(k, (adjDeltaMap.get(k) || 0) + delta);
     });
@@ -1126,6 +1282,15 @@ $("#exportMonthlyCsv").onclick = () => {
   );
 };
 
+$("#exportWeeklyCsv").onclick = () => {
+  if (!LAST_WEEKLY_ROWS.length) return toast("لا توجد بيانات تسليم أسبوعية للتصدير", 1);
+  csv(
+    "weekly-farmer-deliveries",
+    ["بداية الأسبوع", "نهاية الأسبوع", "التسمية", "عمليات التسليم", "عدد الفلاحين", "الكمية المسلمة (قنطار)", "السماد الأبرز", "ذروة التوزيع"],
+    LAST_WEEKLY_ROWS.map(w => [w.weekStart, w.weekEnd, w.rangeLabel, w.deliveryCount, w.farmerCount, w.withdrawnQty, w.topProduct, w.isPeak ? "نعم" : "لا"])
+  );
+};
+
 $("#exportYoYCsv").onclick = () => {
   if (!LAST_YOY_ROWS.length) return toast("لا توجد بيانات مقارنة سنوية للتصدير", 1);
   const yA = $("#yoyYearA")?.value || "السنة 1";
@@ -1137,14 +1302,29 @@ $("#exportYoYCsv").onclick = () => {
   );
 };
 
+const whCardsContainer = $("#dashWarehouseCards");
+if (whCardsContainer) {
+  whCardsContainer.addEventListener("click", (ev) => {
+    const cardBtn = ev.target.closest("[data-wh-id]");
+    if (!cardBtn) return;
+    const wid = String(cardBtn.getAttribute("data-wh-id") || "").trim();
+    if (!wid) return;
+    const whSel = $("#dashWh");
+    if (!whSel) return;
+    whSel.value = whSel.value === wid ? "" : wid;
+    renderDashboard();
+  });
+}
+
 startApp({
   page: "analytics",
   tabs: [
-    ["overview", "لوحة التحكم الشاملة", ["dashOverviewSec", "dashKpiSec", "dashValuationSec", "dashCropSec", "dashRemainingSec", "dashMonthlySec", "dashYoYSec", "dashTableSec"], () => loadDashboardData(false), ["invoices", "pickup", "receipts", "stock", "lowStock"]],
+    ["overview", "لوحة التحكم الشاملة", ["dashOverviewSec", "dashWarehouseCardsSec", "dashKpiSec", "dashValuationSec", "dashCropSec", "dashRemainingSec", "dashWeeklySec", "dashMonthlySec", "dashYoYSec", "dashTableSec"], () => loadDashboardData(false), ["invoices", "pickup", "receipts", "stock", "lowStock"]],
+    ["weeklyDeliveries", "التسليمات الأسبوعية وذروة التوزيع", ["dashOverviewSec", "dashWeeklySec", "dashTableSec"], () => loadDashboardData(false), ["invoices", "pickup", "receipts", "stock", "lowStock"]],
     ["valuation", "قيمة المخزون (دج)", ["dashOverviewSec", "dashValuationSec"], () => loadDashboardData(false), ["stock", "receipts", "invoices"]],
     ["yoy", "مقارنة سنة بسنة (YoY)", ["dashOverviewSec", "dashYoYSec"], () => loadDashboardData(false), ["receipts", "pickup", "invoices"]],
     ["cropConsumption", "استهلاك الأسمدة حسب المحصول", ["dashOverviewSec", "dashCropSec", "dashTableSec"], () => loadDashboardData(false), ["invoices", "pickup", "receipts", "stock", "lowStock"]],
-    ["remainingStock", "الكميات المتبقية والأرصدة", ["dashOverviewSec", "dashRemainingSec", "dashTableSec"], () => loadDashboardData(false), ["stock", "lowStock", "invoices", "pickup", "receipts"]],
+    ["remainingStock", "الكميات المتبقية والأرصدة", ["dashOverviewSec", "dashWarehouseCardsSec", "dashRemainingSec", "dashTableSec"], () => loadDashboardData(false), ["stock", "lowStock", "invoices", "pickup", "receipts"]],
     ["monthlyReceipts", "توزيع الواردات الشهرية", ["dashOverviewSec", "dashMonthlySec", "dashTableSec"], () => loadDashboardData(false), ["invoices", "pickup", "receipts", "stock", "lowStock"]]
   ]
 });

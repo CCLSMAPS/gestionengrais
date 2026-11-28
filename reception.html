@@ -44,8 +44,18 @@
       <label>اسم الفلاح (NOM DE L'AGRICULTEUR)<input name="farmer_name" list="fl" required autocomplete="off" placeholder="اختر من القائمة أو اكتب الاسم..."></label>
       <label>تاريخ الإيداع (DATE)<input name="reception_date" type="date" required></label>
       <label>المساحة (SUPERFICIE - ha)<input name="superficie" type="number" step="any" min="0" placeholder="30.00"></label>
-      <label>المنطقة (ZONE)<input name="zone" list="zl" autocomplete="off"></label>
-      <label>نوع الزراعة (CULTURE)<input name="culture" list="cl" value="BLE" autocomplete="off"></label>
+      <label>المنطقة (ZONE)
+        <div class="lookup-select-row">
+          <input name="zone" list="zl" autocomplete="off">
+          <button type="button" class="f lookup-add-btn" id="addZoneBtn" title="إضافة منطقة فلاحية جديدة">+ إضافة</button>
+        </div>
+      </label>
+      <label>نوع الزراعة (CULTURE)
+        <div class="lookup-select-row">
+          <input name="culture" list="cl" value="BLE" autocomplete="off">
+          <button type="button" class="f lookup-add-btn" id="addCropTypeBtn" title="إضافة نوع محصول جديد">+ إضافة</button>
+        </div>
+      </label>
       <label>رقم الهاتف (N° DE TELEPHONE)<input name="phone" type="tel" placeholder="06-XX-XX-XX-XX"></label>
       <label>الموسم (CAMP)<input name="camp" value="2026/2027" required></label>
       <div id="dupAlert" style="grid-column:1/-1;margin-bottom:0" hidden></div>
@@ -87,6 +97,30 @@
 </div>
 </main>
 <div id="dossiersPrintReport" hidden></div>
+<div id="refLookupModal" class="sticky-modal-backdrop" hidden>
+  <div class="sticky-modal" role="dialog" aria-modal="true" aria-labelledby="refLookupModalTitle" style="max-width:460px">
+    <div class="sticky-modal-head">
+      <div>
+        <strong id="refLookupModalTitle" style="font-size:1.05rem">إضافة خيار جديد</strong>
+        <div style="font-size:.82rem;color:var(--mu);margin-top:2px">يُحفظ في قاعدة البيانات ويظهر في القوائم المنسدلة</div>
+      </div>
+      <button type="button" class="f" id="closeRefLookupModalBtn">إغلاق</button>
+    </div>
+    <form id="fRefLookup" style="margin-top:12px;grid-template-columns:1fr;gap:10px">
+      <label style="margin:0"><span id="refLookupInputLabel">الاسم الجديد</span>
+        <input id="refLookupInput" required autocomplete="off" placeholder="اكتب الاسم...">
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="f" id="cancelRefLookupBtn">إلغاء</button>
+        <button type="submit" class="p" id="saveRefLookupBtn">حفظ في قاعدة البيانات</button>
+      </div>
+    </form>
+    <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:10px">
+      <strong style="font-size:.85rem;color:var(--mu)">القيم المسجلة حالياً:</strong>
+      <div id="refLookupList" class="lookup-chip-list"></div>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="common.js"></script>
@@ -95,6 +129,8 @@
 <script>
 let DOSSIERS = [];
 let FARMERS = [];
+let DB_CROP_TYPES = [];
+let DB_AGRI_ZONES = [];
 let hasRemoteDb = false;
 let editingIdx = null;
 let currentSlipDossierNo = "";
@@ -124,12 +160,70 @@ function syncLists() {
   $("#fl").innerHTML = FARMERS.map(f => `<option value="${esc(f.farmer_name)}">`).join("");
   const cards = [...new Set(DOSSIERS.map(d => String(d.farmer_card_no || "").trim()).filter(Boolean))];
   $("#fcl").innerHTML = cards.map(c => `<option value="${esc(c)}">`).join("");
-  const zones = [...new Set(DOSSIERS.map(d => d.zone).filter(Boolean))];
+  const zones = [...new Set([
+    ...DB_AGRI_ZONES.map(z => String(z.name || "").trim()).filter(Boolean),
+    ...DOSSIERS.map(d => String(d.zone || "").trim()).filter(Boolean)
+  ])];
   $("#zl").innerHTML = zones.map(z => `<option value="${esc(z)}">`).join("");
+  const crops = [...new Set([
+    ...DB_CROP_TYPES.map(c => String(c.code || "").trim().toUpperCase()).filter(Boolean),
+    ...DOSSIERS.map(d => String(d.culture || "").trim().toUpperCase()).filter(Boolean)
+  ])];
+  if ($("#cl") && crops.length) {
+    $("#cl").innerHTML = crops.map(c => {
+      const lbl = typeof getLookupLabel === "function" ? getLookupLabel(DB_CROP_TYPES, c, c) : c;
+      return `<option value="${esc(c)}">${lbl && lbl !== c ? esc(lbl) : ""}</option>`;
+    }).join("");
+  }
   const curZ = $("#dz").value;
   $("#dz").innerHTML = '<option value="">كل المناطق</option>' + zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("");
   $("#dz").value = curZ;
 }
+
+let activeRefTable = null;
+function renderRefLookupChips() {
+  const box = $("#refLookupList");
+  if (!box || !activeRefTable) return;
+  const items = activeRefTable === "agricultural_zones" ? DB_AGRI_ZONES : DB_CROP_TYPES;
+  box.innerHTML = (items || []).map(it => `<span class="lookup-chip">${esc(it.label || it.name || it.code)}</span>`).join("");
+}
+function openRefLookupModal(tableName) {
+  activeRefTable = tableName;
+  const isZone = tableName === "agricultural_zones";
+  $("#refLookupModalTitle").textContent = isZone ? "إضافة منطقة / محيط فلاحي جديد" : "إضافة نوع زراعة / محصول جديد";
+  $("#refLookupInputLabel").textContent = isZone ? "اسم المنطقة (ZONE)" : "رمز / اسم الزراعة (مثال: COLZA)";
+  $("#refLookupInput").placeholder = isZone ? "مثال: TAMENTIT / CHAROUINE..." : "مثال: COLZA / SORGHO...";
+  $("#refLookupInput").value = "";
+  renderRefLookupChips();
+  $("#refLookupModal").hidden = false;
+  requestAnimationFrame(() => $("#refLookupInput").focus());
+}
+$("#addZoneBtn")?.addEventListener("click", () => openRefLookupModal("agricultural_zones"));
+$("#addCropTypeBtn")?.addEventListener("click", () => openRefLookupModal("crop_types"));
+$("#closeRefLookupModalBtn")?.addEventListener("click", () => { $("#refLookupModal").hidden = true; });
+$("#cancelRefLookupBtn")?.addEventListener("click", () => { $("#refLookupModal").hidden = true; });
+$("#refLookupModal")?.addEventListener("click", e => {
+  if (e.target === $("#refLookupModal")) $("#refLookupModal").hidden = true;
+});
+$("#fRefLookup")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!activeRefTable) return;
+  const val = $("#refLookupInput").value.trim();
+  if (!val) return toast("أدخل القيمة الجديدة أولاً", 1);
+  const res = await addDbLookupItem(activeRefTable, activeRefTable === "agricultural_zones" ? { name: val } : { label: val, code: val.toUpperCase() });
+  if (!res.ok) return toast(res.error?.message || "تعذّر الحفظ في قاعدة البيانات", 1);
+  if (activeRefTable === "agricultural_zones") {
+    DB_AGRI_ZONES = res.items;
+    if ($("#fd [name=zone]") && res.item?.name) $("#fd [name=zone]").value = res.item.name;
+  } else {
+    DB_CROP_TYPES = res.items;
+    if ($("#fd [name=culture]") && res.item?.code) $("#fd [name=culture]").value = res.item.code;
+  }
+  syncLists();
+  renderDupAlert();
+  $("#refLookupModal").hidden = true;
+  toast(res.remote ? `تمت إضافة «${val.toUpperCase()}» وحفظها في قاعدة البيانات ✓` : `تمت إضافة «${val.toUpperCase()}» (نفّذ supabase-ops.sql للمزامنة السحابية)`);
+});
 
 function suggestNextNo() {
   const curCamp = normCamp($("#fd [name=camp]")?.value);
@@ -286,6 +380,14 @@ async function fetchRemoteDossiers() {
 async function loadReception() {
   DOSSIERS = readLocalDossiers();
   hasRemoteDb = false;
+  if (typeof loadDbLookup === "function") {
+    const [crops, zones] = await Promise.all([
+      loadDbLookup("crop_types", { force: true }),
+      loadDbLookup("agricultural_zones", { force: true })
+    ]);
+    DB_CROP_TYPES = crops || [];
+    DB_AGRI_ZONES = zones || [];
+  }
   try {
     const res = await fetchRemoteDossiers();
     if (res.ok) {
@@ -700,24 +802,35 @@ $("#dT").onclick = async e => {
     const idx = Number(delBtn.dataset.del);
     const target = DOSSIERS[idx];
     if (!target) return;
-    if (!confirm(`نقل الملف رقم ${target.dossier_no} (${target.farmer_name}) إلى سلة المحذوفات؟`)) return;
-    const res = await softDeleteItem({
-      entityType: "ملف فلاح",
-      tableName: "dossier_receptions",
-      entityLabel: `ملف ${target.dossier_no} — ${target.farmer_name}`,
-      originalId: target.id || target.dossier_no,
-      payload: target,
-      localOnly: !(hasRemoteDb && target.id)
+    const ok = await confirmDelete(`نقل الملف رقم ${target.dossier_no} (${target.farmer_name}) إلى سلة المحذوفات؟`, {
+      details: `المنطقة: ${target.zone || "—"} · الزراعة: ${target.culture || "—"}`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    DOSSIERS.splice(idx, 1);
-    if (editingIdx === idx) cancelEdit(false);
-    else if (editingIdx !== null && idx < editingIdx) editingIdx -= 1;
-    writeLocalDossiers(DOSSIERS);
-    syncLists();
-    renderArchive();
-    renderDupAlert();
-    toast("تم نقل الملف إلى سلة المحذوفات");
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const res = await softDeleteItem({
+        entityType: "ملف فلاح",
+        tableName: "dossier_receptions",
+        entityLabel: `ملف ${target.dossier_no} — ${target.farmer_name}`,
+        originalId: target.id ?? target.dossier_no,
+        payload: target,
+        localOnly: !(hasRemoteDb && target.id != null)
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      const curIdx = DOSSIERS.indexOf(target);
+      if (curIdx >= 0) {
+        DOSSIERS.splice(curIdx, 1);
+        if (editingIdx === curIdx) cancelEdit(false);
+        else if (editingIdx !== null && curIdx < editingIdx) editingIdx -= 1;
+      }
+      writeLocalDossiers(DOSSIERS);
+      syncLists();
+      renderArchive();
+      renderDupAlert();
+      toast("تم نقل الملف إلى سلة المحذوفات");
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 

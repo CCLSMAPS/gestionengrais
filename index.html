@@ -32,8 +32,18 @@
     <label>رقم بطاقة الفلاح (N° Carte Fellah)<input name="farmer_card_no" list="fcl" autocomplete="off" placeholder="رقم بطاقة الفلاح..."><div id="cardDupWarn" class="field-alert" hidden></div></label>
     <label>الاسم (Nom)<input name="client_name" autocomplete="off"></label>
     <label>اللقب / الاسم الشخصي (Prénom)<input name="farmer_name" list="fl" required autocomplete="off"><div id="nameDupWarn" class="field-alert" hidden></div></label>
-    <label>نوع المحصول (Culture)<input name="culture" list="cl" autocomplete="off" placeholder="BLE, MAIS, ORGE..."></label>
-    <label>المنطقة (Région)<input name="region" list="zl"></label>
+    <label>نوع المحصول (Culture)
+      <div class="lookup-select-row">
+        <input name="culture" list="cl" autocomplete="off" placeholder="BLE, MAIS, ORGE...">
+        <button type="button" class="f lookup-add-btn" id="addInvCropBtn" title="إضافة نوع محصول جديد">+ إضافة</button>
+      </div>
+    </label>
+    <label>المنطقة (Région)
+      <div class="lookup-select-row">
+        <input name="region" list="zl" autocomplete="off">
+        <button type="button" class="f lookup-add-btn" id="addInvZoneBtn" title="إضافة منطقة فلاحية جديدة">+ إضافة</button>
+      </div>
+    </label>
     <label>هاتف الفلاح<input name="phone" type="tel"></label>
     <label>ملاحظات<input name="notes"></label>
     <div class="bon-photo-box">
@@ -90,6 +100,11 @@
     <label>بحث برقم المجلد (Dossier)<input id="pd" autocomplete="off"></label>
     <label>الفاتورة<select id="pi"></select></label>
   </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+    <strong style="font-size:.9rem">جدول الفواتير المفتوحة لتسليم السماد (<span id="pOpenCount">0</span>)</strong>
+    <span id="pDepleteLegend" style="font-size:.8rem;color:var(--mu)"></span>
+  </div>
+  <div class="w" id="pOpenInvT" style="max-height:260px;overflow-y:auto;margin-bottom:12px"></div>
   <div class="info" id="pinfo"></div>
   <div id="pickupNoteBar" hidden style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:8px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--surface-2);font-size:.86rem">
     <span id="pickupNoteBadge"></span>
@@ -101,7 +116,13 @@
     <button type="button" class="f" id="cancelPEdit">إلغاء التعديل</button>
   </div>
   <form id="fp">
-    <label>الكمية المستلمة (QTX)<input name="qty" type="number" step="any" min="0" required></label>
+    <label>الكمية المستلمة
+      <div class="unit-qty-row">
+        <input name="qty" type="number" step="any" min="0" required>
+        <select name="input_unit" id="pickupUnitSel"></select>
+      </div>
+      <small id="pickupUnitHint" class="unit-hint"></small>
+    </label>
     <label>التاريخ<input name="w_date" type="date" required></label>
     <label>رقم الهيكل أو الرقم التسلسلي للبطاقة الرمادية<input name="vehicle_ref" required></label>
     <label>رقم إذن الخروج (Bon de sortie)<input name="bon_no"></label>
@@ -121,7 +142,13 @@
   <form id="fr">
     <label>السماد<input name="product" list="pl" required autocomplete="off"></label>
     <label>المخزن<select name="warehouse_id" id="rw"></select></label>
-    <label>الكمية (QTX)<input name="qty" type="number" step="any" min="0" required></label>
+    <label>الكمية
+      <div class="unit-qty-row">
+        <input name="qty" type="number" step="any" min="0" required>
+        <select name="input_unit" id="receiptUnitSel"></select>
+      </div>
+      <small id="receiptUnitHint" class="unit-hint"></small>
+    </label>
     <label>التاريخ<input name="entry_date" type="date" required></label>
     <label>تاريخ انتهاء صلاحية المنتج<input name="expiry_date" type="date"></label>
     <label>ملاحظة<input name="note"></label>
@@ -198,11 +225,14 @@
   <div id="notifyContent">
     <form id="fNotify" style="margin-bottom:14px">
       <label>نوع الإشعار
-        <select name="event_type" id="nEventType">
-          <option value="invoice_ready">جاهزية الفاتورة للسحب</option>
-          <option value="stock_arrival">وصول الصنف المنتظر للمخزن</option>
-          <option value="queue_reminder">تذكير بموعد السحب ورقم الدور</option>
-        </select>
+        <div class="lookup-select-row">
+          <select name="event_type" id="nEventType">
+            <option value="invoice_ready">جاهزية الفاتورة للسحب</option>
+            <option value="stock_arrival">وصول الصنف المنتظر للمخزن</option>
+            <option value="queue_reminder">تذكير بموعد السحب ورقم الدور</option>
+          </select>
+          <button type="button" class="f lookup-add-btn" id="addNotifyTypeBtn" title="إضافة نوع إشعار جديد">+ إضافة</button>
+        </div>
       </label>
       <label>اختيار من الفواتير المفتوحة
         <select id="nInvSelect"><option value="">— اختر فلاحاً / فاتورة —</option></select>
@@ -251,6 +281,37 @@
     <div id="cardPhotoModalBody" style="margin-top:12px;display:grid;gap:10px"></div>
   </div>
 </div>
+<div id="refLookupModal" class="sticky-modal-backdrop" hidden>
+  <div class="sticky-modal" role="dialog" aria-modal="true" aria-labelledby="refLookupModalTitle" style="max-width:460px">
+    <div class="sticky-modal-head">
+      <div>
+        <strong id="refLookupModalTitle" style="font-size:1.05rem">إضافة خيار جديد</strong>
+        <div style="font-size:.82rem;color:var(--mu);margin-top:2px">يُحفظ في قاعدة البيانات ويظهر في القوائم فوراً</div>
+      </div>
+      <button type="button" class="f" id="closeRefLookupModalBtn">إغلاق</button>
+    </div>
+    <form id="fRefLookup" style="margin-top:12px;grid-template-columns:1fr;gap:10px">
+      <label style="margin:0"><span id="refLookupInputLabel">الاسم الجديد</span>
+        <input id="refLookupInput" required autocomplete="off" placeholder="اكتب التسمية...">
+      </label>
+      <label id="refLookupTplWrap" style="margin:0" hidden>القالب المستخدم للرسالة
+        <select id="refLookupTplSelect">
+          <option value="invoice">قالب جاهزية الفاتورة</option>
+          <option value="arrival">قالب وصول الصنف للمخزن</option>
+          <option value="queue">قالب الموعد ورقم الدور</option>
+        </select>
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="f" id="cancelRefLookupBtn">إلغاء</button>
+        <button type="submit" class="p" id="saveRefLookupBtn">حفظ في قاعدة البيانات</button>
+      </div>
+    </form>
+    <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:10px">
+      <strong style="font-size:.85rem;color:var(--mu)">القيم المسجلة حالياً:</strong>
+      <div id="refLookupList" class="lookup-chip-list"></div>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="common.js"></script>
@@ -284,11 +345,66 @@ function formatExpiryCell(exp) {
   return esc(exp);
 }
 
+function getProdUnitMetaByName(prodName) {
+  const key = String(prodName || "").trim().toUpperCase();
+  const match = PR.find(x => String(x.name || "").trim().toUpperCase() === key);
+  if (typeof getProductUnitMeta === "function") {
+    return getProductUnitMeta(match || prodName);
+  }
+  return { bag_weight_kg: 50, default_unit: "qtx" };
+}
+
+function renderUnitHintEl(hintEl, qtyRaw, unitVal, bagWeightKg) {
+  if (!hintEl) return { valid: true, qtx: Number(qtyRaw || 0) };
+  const rawStr = String(qtyRaw ?? "").trim();
+  if (!rawStr) {
+    hintEl.classList.remove("is-err");
+    hintEl.textContent = bagWeightKg > 0
+      ? `وزن الكيس: ${n(bagWeightKg)} كغ (1 قنطار = ${n(100 / bagWeightKg)} كيس)`
+      : "صنف سائب بدون أكياس (التحويل بين القنطار والطن)";
+    return { valid: true, qtx: 0 };
+  }
+  const conv = typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: rawStr, fromUnit: unitVal, bagWeightKg })
+    : { valid: true, qtx: Number(rawStr || 0) };
+  if (!conv.valid) {
+    hintEl.classList.add("is-err");
+    hintEl.textContent = conv.error || "كمية غير صالحة";
+    return conv;
+  }
+  hintEl.classList.remove("is-err");
+  const eq = typeof formatUnitEquivalents === "function"
+    ? formatUnitEquivalents({ qtx: conv.qtx, bagWeightKg, includeKg: false })
+    : `${n(conv.qtx)} قنطار`;
+  hintEl.textContent = `المعادل: ${eq} · يُحفظ: ${n(conv.qtx)} قنطار`;
+  return conv;
+}
+
+function syncReceiptUnitSelect(forceDefault = false, forceUnit = null) {
+  const sel = $("#receiptUnitSel");
+  if (!sel || typeof unitSelectOptionsHtml !== "function") return;
+  const meta = getProdUnitMetaByName($("#fr [name=product]")?.value);
+  const chosen = forceUnit || (forceDefault ? meta.default_unit : (sel.value || meta.default_unit));
+  sel.innerHTML = unitSelectOptionsHtml(chosen, meta.bag_weight_kg);
+  updateReceiptUnitHint();
+}
+
+function updateReceiptUnitHint() {
+  const meta = getProdUnitMetaByName($("#fr [name=product]")?.value);
+  const qtyRaw = $("#fr [name=qty]")?.value;
+  const unitVal = $("#receiptUnitSel")?.value || "qtx";
+  return renderUnitHintEl($("#receiptUnitHint"), qtyRaw, unitVal, meta.bag_weight_kg);
+}
+
+$("#fr [name=qty]")?.addEventListener("input", updateReceiptUnitHint);
+$("#receiptUnitSel")?.addEventListener("change", updateReceiptUnitHint);
+
 function cancelReceiptEdit() {
   editingReceiptId = null;
   $("#rEditBanner").hidden = true;
   $("#fr").reset();
   $("#fr [name=entry_date]").value = today();
+  syncReceiptUnitSelect(true);
   requestAnimationFrame(() => { $("#submitReceiptBtn").textContent = "حفظ"; });
 }
 $("#cancelREdit").onclick = cancelReceiptEdit;
@@ -296,7 +412,13 @@ $("#cancelREdit").onclick = cancelReceiptEdit;
 $("#fr").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  const qtyVal = Number(f.qty);
+  const prodMeta = getProdUnitMetaByName(f.product);
+  const unitVal = f.input_unit || $("#receiptUnitSel")?.value || "qtx";
+  const conv = typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: f.qty, fromUnit: unitVal, bagWeightKg: prodMeta.bag_weight_kg })
+    : { valid: true, qtx: Number(f.qty) };
+  if (!conv.valid) return toast(conv.error || "أدخل كمية صالحة", 1);
+  const qtyVal = conv.qtx;
   if (!Number.isFinite(qtyVal) || qtyVal <= 0) return toast("أدخل كمية صالحة أكبر من الصفر", 1);
   try {
     const product_id = await productId(f.product);
@@ -344,6 +466,7 @@ $("#fr").onsubmit = async e => {
         : "تم حفظ الوارد");
       e.target.reset();
       $("#fr [name=entry_date]").value = today();
+      syncReceiptUnitSelect(true);
     }
     loadProducts(); loadReceipts();
     if (editingReceiptId == null && f.product && typeof showArrivalNotifySuggestions === "function") {
@@ -358,14 +481,18 @@ async function loadReceipts() {
     ...r,
     expiry_date: r.expiry_date || expMap[String(r.id)] || ""
   }));
-  $("#rT").innerHTML = tbl(["التاريخ", "السماد", "المخزن", "الكمية", "تاريخ الصلاحية", "ملاحظة", "إجراءات"],
+  $("#rT").innerHTML = tbl(["التاريخ", "السماد", "المخزن", "الكمية (قنطار)", "تاريخ الصلاحية", "ملاحظة", "إجراءات"],
     receiptsList.map(r => {
       const whName = WH.find(w => String(w.id) === String(r.warehouse_id))?.name || "-";
+      const meta = getProdUnitMetaByName(r.products?.name || "");
+      const eq = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: r.qty, bagWeightKg: meta.bag_weight_kg, excludeUnit: "qtx" })
+        : "";
       return [
         esc(r.entry_date),
         esc(r.products?.name),
         esc(whName),
-        n(r.qty),
+        `<div><b>${n(r.qty)}</b> قنطار</div>${eq ? `<small class="unit-sub">${esc(eq)}</small>` : ""}`,
         formatExpiryCell(r.expiry_date),
         esc(r.note),
         `<div class="action-group">
@@ -387,7 +514,9 @@ $("#rT").onclick = async e => {
     $("#fr [name=product]").value = pName;
     fillWh("#rw", pName);
     $("#rw").value = r.warehouse_id != null ? String(r.warehouse_id) : "";
+    syncReceiptUnitSelect(false, "qtx");
     $("#fr [name=qty]").value = r.qty ?? "";
+    updateReceiptUnitHint();
     $("#fr [name=entry_date]").value = r.entry_date || today();
     $("#fr [name=expiry_date]").value = r.expiry_date || "";
     $("#fr [name=note]").value = r.note || "";
@@ -399,36 +528,87 @@ $("#rT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delR;
     const row = receiptsList.find(x => String(x.id) === String(id));
-    if (!row || !confirm("نقل عملية الوارد هذه إلى سلة المحذوفات؟")) return;
-    const res = await softDeleteItem({
-      entityType: "وارد مخزني",
-      tableName: "stock_in",
-      entityLabel: `وارد ${row.products?.name || ""} (${n(row.qty)}) بتاريخ ${row.entry_date || ""}`,
-      originalId: id,
-      payload: row
+    if (!row) return;
+    const ok = await confirmDelete("نقل عملية الوارد هذه إلى سلة المحذوفات؟", {
+      details: `${row.products?.name || ""} — الكمية: ${n(row.qty)} (${row.entry_date || ""})`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    saveStockExp(id, "");
-    if (String(editingReceiptId) === String(id)) cancelReceiptEdit();
-    toast("تم نقل الوارد إلى سلة المحذوفات");
-    loadProducts();
-    loadReceipts();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const res = await softDeleteItem({
+        entityType: "وارد مخزني",
+        tableName: "stock_in",
+        entityLabel: `وارد ${row.products?.name || ""} (${n(row.qty)}) بتاريخ ${row.entry_date || ""}`,
+        originalId: id,
+        payload: row
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      saveStockExp(id, "");
+      if (String(editingReceiptId) === String(id)) cancelReceiptEdit();
+      toast("تم نقل الوارد إلى سلة المحذوفات");
+      loadProducts();
+      loadReceipts();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
+function syncLineUnitUI(lineEl, forceDefault = false, forceUnit = null) {
+  if (!lineEl) return;
+  const pVal = lineEl.querySelector("[data-p]")?.value || "";
+  const unitSel = lineEl.querySelector("[data-unit]");
+  const qInp = lineEl.querySelector("[data-q]");
+  const hintEl = lineEl.querySelector("[data-unit-hint]");
+  const meta = getProdUnitMetaByName(pVal);
+  if (unitSel && typeof unitSelectOptionsHtml === "function") {
+    const chosen = forceUnit || (forceDefault ? meta.default_unit : (unitSel.value || meta.default_unit));
+    unitSel.innerHTML = unitSelectOptionsHtml(chosen, meta.bag_weight_kg);
+  }
+  renderUnitHintEl(hintEl, qInp?.value, unitSel?.value || "qtx", meta.bag_weight_kg);
+}
 function addLine() {
   const d = document.createElement("div"); d.className = "line";
   d.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;align-items:end;border:1px solid var(--bd);border-radius:8px;padding:8px";
   d.innerHTML = `<label>المنتج<input data-p list="pl" required autocomplete="off" placeholder="سماد، مبيد، بذور..."></label>
-    <label>الكمية (QTX)<input data-q type="number" step="any" min="0" required></label>
+    <label>الكمية
+      <div class="unit-qty-row">
+        <input data-q type="number" step="any" min="0" required>
+        <select data-unit></select>
+      </div>
+      <small data-unit-hint class="unit-hint"></small>
+    </label>
     <label>السعر للوحدة<input data-u type="number" step="any" min="0"></label>
     <label>المخزن<select data-w></select></label>
     <button type="button" class="f" data-x>حذف السطر</button>`;
   $("#lines").append(d);
   const w = d.querySelector("[data-w]"); fillWh(w, "");
-  d.querySelector("[data-p]").addEventListener("input", e => fillWh(w, e.target.value));
+  syncLineUnitUI(d, true);
+  d.querySelector("[data-p]").addEventListener("input", e => {
+    fillWh(w, e.target.value);
+    syncLineUnitUI(d, !d.dataset.unitManual);
+  });
+  d.querySelector("[data-q]").addEventListener("input", () => syncLineUnitUI(d, false));
+  d.querySelector("[data-unit]").addEventListener("change", () => {
+    d.dataset.unitManual = "1";
+    syncLineUnitUI(d, false);
+  });
 }
 $("#addLine").onclick = addLine;
-$("#lines").onclick = e => { if (e.target.matches("[data-x]") && $("#lines").children.length > 1) e.target.closest(".line").remove(); };
+$("#lines").onclick = async e => {
+  if (!e.target.matches("[data-x]")) return;
+  if ($("#lines").children.length <= 1) return toast("يجب الإبقاء على سطر منتج واحد على الأقل", 1);
+  const line = e.target.closest(".line");
+  const pVal = line?.querySelector("[data-p]")?.value?.trim() || "";
+  const qVal = line?.querySelector("[data-q]")?.value?.trim() || "";
+  if (pVal || qVal) {
+    const ok = await confirmDelete("حذف هذا السطر من الفاتورة؟", {
+      details: `${pVal || "منتج"} ${qVal ? `(${qVal})` : ""}`.trim(),
+      confirmLabel: "حذف السطر"
+    });
+    if (!ok) return;
+  }
+  line?.remove();
+};
 const INV_META_KEY = "ccls_invoice_meta";
 function readInvMeta() {
   try { return JSON.parse(localStorage.getItem(INV_META_KEY) || "{}") || {}; } catch (_) { return {}; }
@@ -688,7 +868,11 @@ $("#viewCardPhotoBtn")?.addEventListener("click", () => {
   }, pendingCardPhoto);
 });
 
-$("#clearCardPhotoBtn")?.addEventListener("click", () => {
+$("#clearCardPhotoBtn")?.addEventListener("click", async () => {
+  if (pendingCardPhoto) {
+    const ok = await confirmDelete("إزالة صورة بطاقة الفلاح المرفقة؟", { confirmLabel: "إزالة المرفق" });
+    if (!ok) return;
+  }
   setPendingCardPhoto("");
   if ($("#cardCamStatus")) $("#cardCamStatus").hidden = true;
 });
@@ -745,9 +929,11 @@ async function startEditInvoice(id) {
   addLine();
   const ln = $("#lines").children[0];
   const pName = src.products?.name || src.product_name || "";
+  ln.dataset.unitManual = "1";
   ln.querySelector("[data-p]").value = pName;
   ln.querySelector("[data-q]").value = src.qty ?? "";
   ln.querySelector("[data-u]").value = src.unit_price ?? "";
+  syncLineUnitUI(ln, false, "qtx");
   const wSel = ln.querySelector("[data-w]");
   fillWh(wSel, pName);
   if (src.warehouse_id != null) wSel.value = String(src.warehouse_id);
@@ -792,30 +978,47 @@ function drawRecentInvoices() {
     return !q || hay.includes(q);
   });
   $("#iT").innerHTML = tbl(
-    ["رقم الفاتورة", "التاريخ", "الفلاح", "المنتج", "الكمية", "المتبقي", "المخزن", "بطاقة الفلاح", "إجراءات"],
+    ["رقم الفاتورة", "التاريخ", "الفلاح", "المنتج", "الكمية (قنطار)", "المتبقي (قنطار)", "المخزن", "بطاقة الفلاح", "إجراءات"],
     rows.map(i => {
       const cardPhoto = getCardPhotoForInvoice(i);
+      const dep = typeof getInvoiceDepletionInfo === "function" ? getInvoiceDepletionInfo(i) : { isNearDepletion: false, rowClass: "" };
+      const prodMeta = getProdUnitMetaByName(i.product_name || "");
+      const qtyEq = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: i.qty, bagWeightKg: prodMeta.bag_weight_kg, excludeUnit: "qtx" })
+        : "";
+      const remEq = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: i.remaining, bagWeightKg: prodMeta.bag_weight_kg, excludeUnit: "qtx" })
+        : "";
       const cardCell = cardPhoto
         ? `<button type="button" class="f" data-card-photo="${esc(i.id)}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px">
             <img src="${cardPhoto}" class="bon-photo-thumb" alt="بطاقة الفلاح">
             <span>عرض البطاقة</span>
           </button>`
         : `<span style="color:var(--mu);font-size:.82rem">—</span>`;
-      return [
-        `<b>${esc(i.invoice_no)}/${esc(i.invoice_year)}</b>`,
-        esc(i.invoice_date || "-"),
-        esc(`${i.client_name || ""} ${i.farmer_name || ""}`.trim()),
-        esc(i.product_name),
-        n(i.qty),
-        `<b>${n(i.remaining)}</b>`,
-        esc(i.warehouse || "-"),
-        cardCell,
-        `<div class="action-group">
-          <button type="button" class="f" data-inv-notes="${esc(i.id)}">ملاحظات</button>
-          <button type="button" class="f" data-edit-i="${esc(i.id)}">تعديل</button>
-          <button type="button" class="f btn-danger" data-del-i="${esc(i.id)}">حذف</button>
-        </div>`
-      ];
+      const remMain = dep.isNearDepletion
+        ? `<b>${n(i.remaining)}</b> <span class="${dep.level === "critical" ? "tag-bad" : "tag-warn"}">(${esc(dep.remainingPct)}% متبقية)</span>`
+        : `<b>${n(i.remaining)}</b>`;
+      const remCell = `<div>${remMain}</div>${remEq ? `<small class="unit-sub">${esc(remEq)}</small>` : ""}`;
+      const qtyCell = `<div><b>${n(i.qty)}</b></div>${qtyEq ? `<small class="unit-sub">${esc(qtyEq)}</small>` : ""}`;
+      return {
+        rowId: i.id,
+        className: dep.rowClass,
+        cells: [
+          `<b>${esc(i.invoice_no)}/${esc(i.invoice_year)}</b>`,
+          esc(i.invoice_date || "-"),
+          esc(`${i.client_name || ""} ${i.farmer_name || ""}`.trim()),
+          esc(i.product_name),
+          qtyCell,
+          remCell,
+          esc(i.warehouse || "-"),
+          cardCell,
+          `<div class="action-group">
+            <button type="button" class="f" data-inv-notes="${esc(i.id)}">ملاحظات</button>
+            <button type="button" class="f" data-edit-i="${esc(i.id)}">تعديل</button>
+            <button type="button" class="f btn-danger" data-del-i="${esc(i.id)}">حذف</button>
+          </div>`
+        ]
+      };
     })
   );
 }
@@ -851,28 +1054,37 @@ $("#iT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delI;
     const inv = recentInvoices.find(x => String(x.id) === String(id));
-    if (!inv || !confirm("نقل سطر الفاتورة إلى سلة المحذوفات؟")) return;
-    let rawPayload = null;
-    try {
-      const { data } = await sb.from("invoices").select("*").eq("id", id).maybeSingle();
-      if (data) rawPayload = data;
-    } catch (_) {}
-    if (!rawPayload) {
-      const { taken, remaining, product_name, ...rest } = inv;
-      rawPayload = rest;
-    }
-    const res = await softDeleteItem({
-      entityType: "فاتورة",
-      tableName: "invoices",
-      entityLabel: `فاتورة ${inv.invoice_no}/${inv.invoice_year} — ${inv.farmer_name || ""}`,
-      originalId: id,
-      payload: rawPayload
+    if (!inv) return;
+    const ok = await confirmDelete("نقل سطر الفاتورة إلى سلة المحذوفات؟", {
+      details: `فاتورة ${inv.invoice_no}/${inv.invoice_year} — ${inv.farmer_name || ""} (${inv.product_name || ""})`
     });
-    if (!res.ok) return toast(res.error?.code === "23503" ? "لا يمكن الحذف: توجد تسليمات مرتبطة بهذه الفاتورة" : (res.error?.message || "تعذّر الحذف"), 1);
-    if (String(editingInvId) === String(id)) cancelInvoiceEdit();
-    invalidateInvYearCache();
-    toast("تم نقل الفاتورة إلى سلة المحذوفات");
-    loadRecentInvoices();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      let rawPayload = null;
+      try {
+        const { data } = await sb.from("invoices").select("*").eq("id", id).maybeSingle();
+        if (data) rawPayload = data;
+      } catch (_) {}
+      if (!rawPayload) {
+        const { taken, remaining, product_name, ...rest } = inv;
+        rawPayload = rest;
+      }
+      const res = await softDeleteItem({
+        entityType: "فاتورة",
+        tableName: "invoices",
+        entityLabel: `فاتورة ${inv.invoice_no}/${inv.invoice_year} — ${inv.farmer_name || ""}`,
+        originalId: id,
+        payload: rawPayload
+      });
+      if (!res.ok) return toast(res.error?.code === "23503" ? "لا يمكن الحذف: توجد تسليمات مرتبطة بهذه الفاتورة" : (res.error?.message || "تعذّر الحذف"), 1);
+      if (String(editingInvId) === String(id)) cancelInvoiceEdit();
+      invalidateInvYearCache();
+      toast("تم نقل الفاتورة إلى سلة المحذوفات");
+      loadRecentInvoices();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 
@@ -886,13 +1098,20 @@ $("#fi").onsubmit = async e => {
   try {
     if (editingInvId != null) {
       const d = $("#lines").children[0];
-      const qLine = Number(d.querySelector("[data-q]").value);
+      const pText = d.querySelector("[data-p]").value;
+      const pMeta = getProdUnitMetaByName(pText);
+      const lineUnit = d.querySelector("[data-unit]")?.value || "qtx";
+      const lineConv = typeof convertQtyFromUnit === "function"
+        ? convertQtyFromUnit({ qty: d.querySelector("[data-q]").value, fromUnit: lineUnit, bagWeightKg: pMeta.bag_weight_kg })
+        : { valid: true, qtx: Number(d.querySelector("[data-q]").value) };
+      if (!lineConv.valid) return toast(lineConv.error || "أدخل كمية صالحة", 1);
+      const qLine = lineConv.qtx;
       if (!Number.isFinite(qLine) || qLine <= 0) return toast("أدخل كمية صالحة أكبر من الصفر", 1);
       const w = d.querySelector("[data-w]");
       const payload = {
         ...f,
         farmer_card_photo: cardPhotoVal,
-        product_id: await productId(d.querySelector("[data-p]").value),
+        product_id: await productId(pText),
         qty: qLine,
         unit_price: d.querySelector("[data-u]").value || null,
         warehouse_id: w.value || null,
@@ -938,12 +1157,19 @@ $("#fi").onsubmit = async e => {
     const rows = [];
     for (const d of $("#lines").children) {
       const w = d.querySelector("[data-w]");
-      const qLine = Number(d.querySelector("[data-q]").value);
+      const pText = d.querySelector("[data-p]").value;
+      const pMeta = getProdUnitMetaByName(pText);
+      const lineUnit = d.querySelector("[data-unit]")?.value || "qtx";
+      const lineConv = typeof convertQtyFromUnit === "function"
+        ? convertQtyFromUnit({ qty: d.querySelector("[data-q]").value, fromUnit: lineUnit, bagWeightKg: pMeta.bag_weight_kg })
+        : { valid: true, qtx: Number(d.querySelector("[data-q]").value) };
+      if (!lineConv.valid) return toast(lineConv.error || "أدخل كمية صالحة", 1);
+      const qLine = lineConv.qtx;
       if (!Number.isFinite(qLine) || qLine <= 0) return toast("أدخل كمية صالحة أكبر من الصفر لكل منتج", 1);
       rows.push({
         ...f,
         ...(cardPhotoVal ? { farmer_card_photo: cardPhotoVal } : {}),
-        product_id: await productId(d.querySelector("[data-p]").value),
+        product_id: await productId(pText),
         qty: qLine,
         unit_price: d.querySelector("[data-u]").value || null,
         warehouse_id: w.value || null,
@@ -1023,13 +1249,37 @@ function findInvoiceStock(inv) {
   const totalBal = byProd.reduce((s, r) => s + Number(r.balance || 0), 0);
   return { balance: totalBal, warehouse: byProd.length === 1 ? (byProd[0].warehouse || "المخزن") : "كل المخازن" };
 }
+function getPickupProdMeta(inv) {
+  return getProdUnitMetaByName(inv?.product_name || "");
+}
+function syncPickupUnitSelect(inv, forceUnit = null) {
+  const sel = $("#pickupUnitSel");
+  if (!sel || typeof unitSelectOptionsHtml !== "function") return;
+  const meta = getPickupProdMeta(inv);
+  const chosen = forceUnit || (editingPickupId != null ? "qtx" : meta.default_unit);
+  sel.innerHTML = unitSelectOptionsHtml(chosen, meta.bag_weight_kg);
+  updatePickupUnitHint(inv);
+}
+function getPickupQtyConv(inv) {
+  const meta = getPickupProdMeta(inv);
+  const unitVal = $("#pickupUnitSel")?.value || "qtx";
+  const raw = $("#fp [name=qty]")?.value;
+  return renderUnitHintEl($("#pickupUnitHint"), raw, unitVal, meta.bag_weight_kg);
+}
+function updatePickupUnitHint(inv) {
+  const meta = getPickupProdMeta(inv);
+  const unitVal = $("#pickupUnitSel")?.value || "qtx";
+  return renderUnitHintEl($("#pickupUnitHint"), $("#fp [name=qty]")?.value, unitVal, meta.bag_weight_kg);
+}
+
 function updatePickupStockWarn(inv) {
   const box = $("#pickupStockWarn");
+  const conv = getPickupQtyConv(inv);
   const st = findInvoiceStock(inv);
   if (!inv || !st) { box.hidden = true; box.innerHTML = ""; return; }
   const limit = getStockThreshold();
   const bal = st.balance;
-  const qVal = Number($("#fp [name=qty]").value || 0);
+  const qVal = conv.valid ? Number(conv.qtx || 0) : 0;
   const after = qVal > 0 ? bal - qVal : bal;
   if (bal <= 0) {
     box.className = "alert-bad";
@@ -1042,7 +1292,7 @@ function updatePickupStockWarn(inv) {
   } else if (qVal > 0 && qVal > bal) {
     box.className = "alert-bad";
     box.hidden = false;
-    box.innerHTML = `<span><strong>تحذير الكمية:</strong> الكمية المطلوبة (<b>${n(qVal)}</b>) تتجاوز الرصيد المتوفر في (${esc(st.warehouse)}) البالغ <b>${n(bal)}</b> قنطار.</span><span class="tag-bad">تجاوز الرصيد</span>`;
+    box.innerHTML = `<span><strong>تحذير الكمية:</strong> الكمية المطلوبة (<b>${n(qVal)}</b> قنطار) تتجاوز الرصيد المتوفر في (${esc(st.warehouse)}) البالغ <b>${n(bal)}</b> قنطار.</span><span class="tag-bad">تجاوز الرصيد</span>`;
   } else if (qVal > 0 && after < limit) {
     box.className = "alert-warn";
     box.hidden = false;
@@ -1101,7 +1351,8 @@ $("#fp [name=driver_name]")?.addEventListener("change", e => {
 async function loadPickup() {
   const [invRes, stRes] = await Promise.all([
     sb.from("invoice_balance").select("*").gt("remaining", 0).order("id", { ascending: false }),
-    sb.from("stock_analysis").select("name, warehouse, wid, balance")
+    sb.from("stock_analysis").select("name, warehouse, wid, balance"),
+    !PR.length ? loadLookups() : Promise.resolve()
   ]);
   loadDriversAutofill();
   if (invRes.error) return toast(invRes.error.message, 1);
@@ -1123,10 +1374,16 @@ async function loadPickup() {
     try { trRows = JSON.parse(localStorage.getItem("ccls_warehouse_transfers_v1") || "[]") || []; } catch (_) { trRows = []; }
   }
 
+  const adjTypesList = typeof loadDbLookup === "function"
+    ? await loadDbLookup("stock_adjustment_types", { force: true })
+    : [];
   const adjMap = new Map();
   adjRows.forEach(a => {
     const tp = a.adjustment_type || a.adj_type;
-    const delta = tp === "returned_farmer" ? Number(a.qty || 0) : -Number(a.qty || 0);
+    const isAdd = typeof isAddStockAdjustment === "function"
+      ? isAddStockAdjustment(tp, adjTypesList)
+      : tp === "returned_farmer";
+    const delta = isAdd ? Number(a.qty || 0) : -Number(a.qty || 0);
     const k = `${a.warehouse_id || ""}|${String(a.product_name || "").trim().toUpperCase()}`;
     adjMap.set(k, (adjMap.get(k) || 0) + delta);
   });
@@ -1163,6 +1420,52 @@ async function loadPickup() {
   filterPick();
   syncKioskLobby(stockList, QUEUE_ROWS);
 }
+let filteredPickupList = [];
+function renderPickupInvoicesTable(list = filteredPickupList) {
+  const box = $("#pOpenInvT");
+  if (!box) return;
+  const rows = Array.isArray(list) ? list : [];
+  if ($("#pOpenCount")) $("#pOpenCount").textContent = String(rows.length);
+  const selectedId = String($("#pi")?.value || "");
+  let nearCount = 0;
+
+  box.innerHTML = tbl(
+    ["رقم الفاتورة", "الفلاح", "المنتج", "الكمية الأصلية", "المستلم", "المتبقي", "حالة الرصيد", "إجراء"],
+    rows.map(i => {
+      const dep = typeof getInvoiceDepletionInfo === "function"
+        ? getInvoiceDepletionInfo(i)
+        : { isNearDepletion: false, level: "normal", remainingPct: 0, rowClass: "" };
+      if (dep.isNearDepletion) nearCount++;
+      const isSelected = selectedId && String(i.id) === selectedId;
+      const cls = [dep.rowClass, isSelected ? "row-selected" : ""].filter(Boolean).join(" ");
+      const statusHtml = dep.isNearDepletion
+        ? `<span class="${dep.level === "critical" ? "tag-bad" : "tag-warn"}">اقتربت من النفاد (${esc(dep.remainingPct)}%)</span>`
+        : `<span class="tag-ok">متاح (${esc(dep.remainingPct)}%)</span>`;
+      return {
+        rowId: i.id,
+        className: cls,
+        cells: [
+          `<b>${esc(i.invoice_no)}/${esc(i.invoice_year)}</b>`,
+          esc(`${i.client_name || ""} ${i.farmer_name || ""}`.trim()),
+          esc(i.product_name || "-"),
+          n(i.qty || 0),
+          n(i.taken || 0),
+          `<b>${n(i.remaining || 0)}</b>`,
+          statusHtml,
+          `<button type="button" class="${isSelected ? "p" : "f"}" data-pick-inv="${esc(i.id)}">${isSelected ? "محددة ✓" : "اختيار"}</button>`
+        ]
+      };
+    })
+  );
+
+  const legendEl = $("#pDepleteLegend");
+  if (legendEl) {
+    legendEl.innerHTML = nearCount > 0
+      ? `<span class="tag-warn">● ${nearCount} فاتورة متبقٍ منها أقل من 5% (مميزة بخلفية تنبيهية متغيرة)</span>`
+      : `تُميَّز الفواتير التي تبقّى منها أقل من 5% بلون خلفية متغير تلقائياً`;
+  }
+}
+
 function filterPick() {
   const q = ($("#pq")?.value || "").trim().toLowerCase();
   const qNorm = q.replace(/[\s\-]+/g, "");
@@ -1183,9 +1486,11 @@ function filterPick() {
     const matchD = !d || String(i.dossier_no || "").toLowerCase().includes(d);
     return matchQ && matchN && matchD;
   });
+  filteredPickupList = list;
   $("#pi").innerHTML = list.length
     ? list.map(i => `<option value="${i.id}">${esc(i.invoice_no)}/${i.invoice_year} - ${esc(`${i.client_name ? i.client_name + " " : ""}${i.farmer_name || ""}`)}${i.phone ? ` (${esc(i.phone)})` : ""} - ${esc(i.product_name)}</option>`).join("")
     : `<option value="">لا توجد فاتورة مطابقة بها كمية متبقية</option>`;
+  renderPickupInvoicesTable(list);
   drawPickup();
 }
 let lastWithdrawals = [];
@@ -1198,8 +1503,10 @@ function cancelPickupEdit() {
   $("#pEditBanner").hidden = true;
   $("#fp").reset();
   $("#fp [name=w_date]").value = today();
+  const inv = open.find(x => x.id == $("#pi").value);
+  syncPickupUnitSelect(inv);
   requestAnimationFrame(() => { $("#submitPickupBtn").textContent = "تسجيل الاستلام"; });
-  updatePickupStockWarn(open.find(x => x.id == $("#pi").value));
+  updatePickupStockWarn(inv);
 }
 $("#cancelPEdit").onclick = cancelPickupEdit;
 
@@ -1235,36 +1542,70 @@ async function refreshPickupNotesBar(inv) {
 async function drawPickup() {
   const i = open.find(x => x.id == $("#pi").value);
   const st = findInvoiceStock(i);
-  const stockTxt = st ? ` | المتوفر بالمخزن (${st.warehouse}): ${n(st.balance)} قنطار` : "";
+  const dep = i && typeof getInvoiceDepletionInfo === "function"
+    ? getInvoiceDepletionInfo(i)
+    : { isNearDepletion: false, level: "normal", remainingPct: 0 };
+  const prodMeta = getPickupProdMeta(i);
+  const remEq = i && typeof formatUnitEquivalents === "function"
+    ? formatUnitEquivalents({ qtx: i.remaining, bagWeightKg: prodMeta.bag_weight_kg, excludeUnit: "qtx" })
+    : "";
+  const stockEq = st && typeof formatUnitEquivalents === "function"
+    ? formatUnitEquivalents({ qtx: st.balance, bagWeightKg: prodMeta.bag_weight_kg, excludeUnit: "qtx" })
+    : "";
+  const stockTxt = st ? ` | المتوفر بالمخزن (${st.warehouse}): ${n(st.balance)} قنطار${stockEq ? ` (${stockEq})` : ""}` : "";
   let queueTxt = "";
   if (i && typeof getAppSettings === "function" && getAppSettings().enableQueueAppointments && typeof getQueueEntryForInvoice === "function") {
     const qItem = getQueueEntryForInvoice(i);
     if (qItem) queueTxt = ` | رقم الدور (${qItem.scheduled_date}): #${qItem.queue_no}`;
   }
-  $("#pinfo").textContent = i ? `${i.client_name || ""} ${i.farmer_name || ""}${i.phone ? ` (${i.phone})` : ""} | ${i.product_name} | الكمية: ${n(i.qty)} | المستلم: ${n(i.taken)} | المتبقي بالفاتورة: ${n(i.remaining)}${stockTxt}${queueTxt}` : "";
+  const pinfoEl = $("#pinfo");
+  if (pinfoEl) {
+    pinfoEl.className = dep.isNearDepletion
+      ? `info ${dep.level === "critical" ? "info-depleting-critical" : "info-depleting-soon"}`
+      : "info";
+    const depTxt = dep.isNearDepletion ? ` · ⚠ اقتربت من استنفاذ الكمية (متبقي ${dep.remainingPct}% فقط)` : "";
+    pinfoEl.textContent = i ? `${i.client_name || ""} ${i.farmer_name || ""}${i.phone ? ` (${i.phone})` : ""} | ${i.product_name} | الكمية: ${n(i.qty)} | المستلم: ${n(i.taken)} | المتبقي بالفاتورة: ${n(i.remaining)} قنطار${remEq ? ` (${remEq})` : ""}${stockTxt}${queueTxt}${depTxt}` : "";
+  }
+  syncPickupUnitSelect(i, editingPickupId != null ? "qtx" : null);
   refreshPickupNotesBar(i);
   updatePickupStockWarn(i);
   if (!i) { lastWithdrawals = []; $("#pT").innerHTML = ""; return; }
   const { data } = await sb.from("withdrawals").select("*").eq("invoice_id", i.id).order("id", { ascending: false });
   lastWithdrawals = data || [];
-  $("#pT").innerHTML = tbl(["التاريخ", "الكمية", "المركبة", "السائق", "الشاحنة", "إذن الخروج", "إجراءات"],
-    lastWithdrawals.map(w => [
-      esc(w.w_date),
-      n(w.qty),
-      esc(w.vehicle_ref),
-      esc(w.driver_name || "-"),
-      esc(w.truck_no || "-"),
-      esc(w.bon_no),
-      `<div class="action-group">
-        <button type="button" class="f" data-edit-p="${esc(w.id)}">تعديل</button>
-        <button type="button" class="f btn-danger" data-del-p="${esc(w.id)}">حذف</button>
-      </div>`
-    ]));
+  $("#pT").innerHTML = tbl(["التاريخ", "الكمية (قنطار)", "المركبة", "السائق", "الشاحنة", "إذن الخروج", "إجراءات"],
+    lastWithdrawals.map(w => {
+      const wEq = typeof formatUnitEquivalents === "function"
+        ? formatUnitEquivalents({ qtx: w.qty, bagWeightKg: prodMeta.bag_weight_kg, excludeUnit: "qtx" })
+        : "";
+      return [
+        esc(w.w_date),
+        `<div><b>${n(w.qty)}</b> قنطار</div>${wEq ? `<small class="unit-sub">${esc(wEq)}</small>` : ""}`,
+        esc(w.vehicle_ref),
+        esc(w.driver_name || "-"),
+        esc(w.truck_no || "-"),
+        esc(w.bon_no),
+        `<div class="action-group">
+          <button type="button" class="f" data-edit-p="${esc(w.id)}">تعديل</button>
+          <button type="button" class="f btn-danger" data-del-p="${esc(w.id)}">حذف</button>
+        </div>`
+      ];
+    }));
 }
 $("#pi").onchange = () => {
   if (editingPickupId != null) cancelPickupEdit();
+  renderPickupInvoicesTable(filteredPickupList);
   drawPickup();
 };
+$("#pOpenInvT")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-pick-inv]");
+  const row = e.target.closest("tr[data-row-id]");
+  const id = btn?.dataset.pickInv || row?.dataset.rowId;
+  if (!id) return;
+  if (editingPickupId != null) cancelPickupEdit();
+  $("#pi").value = String(id);
+  renderPickupInvoicesTable(filteredPickupList);
+  drawPickup();
+});
 $("#pT").onclick = async e => {
   const editBtn = e.target.closest("[data-edit-p]");
   if (editBtn) {
@@ -1274,6 +1615,8 @@ $("#pT").onclick = async e => {
     editingPickupOldQty = Number(w.qty || 0);
     $("#pEditLabel").textContent = `تعديل عملية تسليم بتاريخ ${w.w_date || ""}`;
     $("#pEditBanner").hidden = false;
+    const curInv = open.find(x => x.id == $("#pi").value);
+    syncPickupUnitSelect(curInv, "qtx");
     $("#fp [name=qty]").value = w.qty ?? "";
     $("#fp [name=w_date]").value = w.w_date || today();
     $("#fp [name=vehicle_ref]").value = w.vehicle_ref || "";
@@ -1282,7 +1625,7 @@ $("#pT").onclick = async e => {
     $("#fp [name=truck_no]").value = w.truck_no || "";
     $("#fp [name=note]").value = w.note || "";
     $("#submitPickupBtn").textContent = "حفظ تعديل الاستلام";
-    updatePickupStockWarn(open.find(x => x.id == $("#pi").value));
+    updatePickupStockWarn(curInv);
     $("#fp").scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
   }
@@ -1290,33 +1633,43 @@ $("#pT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delP;
     const row = lastWithdrawals.find(x => String(x.id) === String(id));
-    if (!row || !confirm("نقل عملية التسليم هذه إلى سلة المحذوفات؟")) return;
-    const res = await softDeleteItem({
-      entityType: "عملية تسليم",
-      tableName: "withdrawals",
-      entityLabel: `تسليم ${n(row.qty)} قنطار (${row.w_date || ""})`,
-      originalId: id,
-      payload: row
+    if (!row) return;
+    const ok = await confirmDelete("نقل عملية التسليم هذه إلى سلة المحذوفات؟", {
+      details: `الكمية: ${n(row.qty)} قنطار · التاريخ: ${row.w_date || ""}`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    if (String(editingPickupId) === String(id)) cancelPickupEdit();
-    toast("تم نقل الاستلام إلى سلة المحذوفات");
-    const keep = $("#pi").value;
-    await loadPickup();
-    $("#pi").value = keep;
-    drawPickup();
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const res = await softDeleteItem({
+        entityType: "عملية تسليم",
+        tableName: "withdrawals",
+        entityLabel: `تسليم ${n(row.qty)} قنطار (${row.w_date || ""})`,
+        originalId: id,
+        payload: row
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      if (String(editingPickupId) === String(id)) cancelPickupEdit();
+      toast("تم نقل الاستلام إلى سلة المحذوفات");
+      const keep = $("#pi").value;
+      await loadPickup();
+      if (keep && filteredPickupList.some(x => String(x.id) === String(keep))) $("#pi").value = keep;
+      renderPickupInvoicesTable(filteredPickupList);
+      drawPickup();
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 $("#fp [name=qty]").addEventListener("input", () => updatePickupStockWarn(open.find(x => x.id == $("#pi").value)));
+$("#pickupUnitSel")?.addEventListener("change", () => updatePickupStockWarn(open.find(x => x.id == $("#pi").value)));
 ["#pq", "#pn", "#pd"].forEach(s => $(s).oninput = filterPick);
 $("#fp").onsubmit = async e => {
   e.preventDefault();
   const id = $("#pi").value; if (!id) return;
   const f = Object.fromEntries(new FormData(e.target));
+  const inputUnit = f.input_unit || $("#pickupUnitSel")?.value || "qtx";
+  delete f.input_unit;
   for (const k in f) if (f[k] === "") f[k] = null;
-  const pickupQty = Number(f.qty);
-  if (!Number.isFinite(pickupQty) || pickupQty <= 0) return toast("أدخل كمية استلام صالحة أكبر من الصفر", 1);
-  f.qty = pickupQty;
 
   // تحقق حيّ مباشر من قاعدة البيانات لمنع تجاوز الكمية المتبقية في الفاتورة أو رصيد المخزن
   let inv = open.find(x => x.id == id);
@@ -1324,6 +1677,16 @@ $("#fp").onsubmit = async e => {
     const { data: freshInv } = await sb.from("invoice_balance").select("*").eq("id", id).maybeSingle();
     if (freshInv) inv = freshInv;
   } catch (_) {}
+
+  const pMeta = getPickupProdMeta(inv);
+  const conv = typeof convertQtyFromUnit === "function"
+    ? convertQtyFromUnit({ qty: f.qty, fromUnit: inputUnit, bagWeightKg: pMeta.bag_weight_kg })
+    : { valid: true, qtx: Number(f.qty) };
+  if (!conv.valid) return toast(conv.error || "أدخل كمية استلام صالحة", 1);
+  const pickupQty = conv.qtx;
+  if (!Number.isFinite(pickupQty) || pickupQty <= 0) return toast("أدخل كمية استلام صالحة أكبر من الصفر", 1);
+  f.qty = pickupQty;
+
   const maxAllowed = inv ? Number(inv.remaining) + (editingPickupId != null ? editingPickupOldQty : 0) : Infinity;
   if (inv && pickupQty > maxAllowed) {
     return toast(`الكمية ${n(pickupQty)} تتجاوز المتبقي في الفاتورة. أقصى كمية متاحة للاستلام الآن: ${n(maxAllowed)} قنطار`, 1);
@@ -1363,14 +1726,35 @@ $("#fp").onsubmit = async e => {
     if (error) return toast(error.message, 1);
     toast("تم تسجيل الاستلام"); e.target.reset(); $("#fp [name=w_date]").value = today();
   }
-  const keep = id; await loadPickup(); $("#pi").value = keep; drawPickup();
+  const keep = id;
+  await loadPickup();
+  if (keep && filteredPickupList.some(x => String(x.id) === String(keep))) $("#pi").value = keep;
+  renderPickupInvoicesTable(filteredPickupList);
+  drawPickup();
 };
 
 let WH = [], WC = [], PR = [];
 async function loadLookups() {
-  const [w, c, p] = await Promise.all([sb.from("warehouses").select("id,name").eq("active", true).order("name"),
-    sb.from("warehouse_categories").select("*"), sb.from("products").select("name,category_id")]);
-  WH = w.data || []; WC = c.data || []; PR = p.data || []; document.querySelectorAll("#lines .line").forEach(d => fillWh(d.querySelector("[data-w]"), d.querySelector("[data-p]").value)); fillWh("#rw", $("#fr [name=product]").value);
+  const [w, c] = await Promise.all([
+    sb.from("warehouses").select("id,name").eq("active", true).order("name"),
+    sb.from("warehouse_categories").select("*")
+  ]);
+  let prodRows = [];
+  const pFull = await sb.from("products").select("id,name,category_id,bag_weight_kg,default_unit");
+  if (!pFull.error && Array.isArray(pFull.data)) {
+    prodRows = pFull.data;
+    if (typeof saveProductUnitsMap === "function") saveProductUnitsMap(prodRows);
+  } else {
+    const pBasic = await sb.from("products").select("id,name,category_id");
+    prodRows = pBasic.data || [];
+  }
+  WH = w.data || []; WC = c.data || []; PR = prodRows;
+  document.querySelectorAll("#lines .line").forEach(d => {
+    fillWh(d.querySelector("[data-w]"), d.querySelector("[data-p]").value);
+    syncLineUnitUI(d, !d.dataset.unitManual);
+  });
+  fillWh("#rw", $("#fr [name=product]").value);
+  syncReceiptUnitSelect(false);
 }
 function fillWh(sel, prod) {
   const el = typeof sel === "string" ? $(sel) : sel, cur = el.value, cat = PR.find(x => x.name === (prod || "").trim())?.category_id;
@@ -1378,30 +1762,58 @@ function fillWh(sel, prod) {
   el.innerHTML = '<option value="">— اختر المخزن —</option>' + ok.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("");
   el.value = cur;
 }
-$("#fr [name=product]").addEventListener("input", e => fillWh("#rw", e.target.value));
+$("#fr [name=product]").addEventListener("input", e => {
+  fillWh("#rw", e.target.value);
+  syncReceiptUnitSelect(true);
+});
 
 // تعبئة تلقائية من سجل الفلاحين والملفات + التحقق الفوري من قاعدة بيانات الفواتير
 let DOSSIER_REF = [];
 const normVal = v => String(v || "").trim().replace(/\s+/g, " ").toUpperCase();
 const normCardVal = v => String(v || "").trim().replace(/[\s\-_./]+/g, "").toUpperCase();
 
+let DB_CROP_TYPES = [];
+let DB_AGRI_ZONES = [];
+let DB_NOTIFY_TYPES = [];
+
+function syncInvoiceDatalists() {
+  const farmers = typeof getKnownFarmers === "function" ? getKnownFarmers(DOSSIER_REF) : DOSSIER_REF;
+  $("#dl").innerHTML = DOSSIER_REF.map(d => `<option value="${esc(d.dossier_no)}">${esc(d.farmer_name)} - ${esc(d.zone)}</option>`).join("");
+  $("#fcl").innerHTML = [...new Set(DOSSIER_REF.map(d => String(d.farmer_card_no || "").trim()).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
+  $("#fl").innerHTML = [...new Set(farmers.map(d => d.farmer_name).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join("");
+  const zoneVals = [...new Set([
+    ...DB_AGRI_ZONES.map(z => String(z.name || "").trim()).filter(Boolean),
+    ...farmers.map(d => String(d.zone || "").trim()).filter(Boolean)
+  ])];
+  $("#zl").innerHTML = zoneVals.map(z => `<option value="${esc(z)}">`).join("");
+  const cropVals = [...new Set([
+    ...DB_CROP_TYPES.map(c => String(c.code || "").trim().toUpperCase()).filter(Boolean),
+    ...DOSSIER_REF.map(d => String(d.culture || "").trim().toUpperCase()).filter(Boolean)
+  ])];
+  if ($("#cl") && cropVals.length) {
+    $("#cl").innerHTML = cropVals.map(c => `<option value="${esc(c)}">`).join("");
+  }
+}
+
 async function loadDossierAutofill() {
   DOSSIER_REF = typeof readLocalDossiers === "function" ? readLocalDossiers() : [];
   try {
-    const { data, error } = await sb.from("dossier_receptions").select("*").order("id", { ascending: true });
-    if (!error && Array.isArray(data) && data.length) {
+    const [dRes, cropsRes, zonesRes] = await Promise.all([
+      sb.from("dossier_receptions").select("*").order("id", { ascending: true }),
+      typeof loadDbLookup === "function" ? loadDbLookup("crop_types", { force: true }) : Promise.resolve([]),
+      typeof loadDbLookup === "function" ? loadDbLookup("agricultural_zones", { force: true }) : Promise.resolve([])
+    ]);
+    DB_CROP_TYPES = cropsRes || [];
+    DB_AGRI_ZONES = zonesRes || [];
+    if (!dRes.error && Array.isArray(dRes.data) && dRes.data.length) {
       const byId = new Map(DOSSIER_REF.filter(x => x.id != null).map(x => [String(x.id), x]));
-      DOSSIER_REF = data.map(r => {
+      DOSSIER_REF = dRes.data.map(r => {
         const prev = byId.get(String(r.id));
         return (!r.farmer_card_no && prev?.farmer_card_no) ? { ...r, farmer_card_no: prev.farmer_card_no } : r;
       });
     }
   } catch (_) {}
-  const farmers = typeof getKnownFarmers === "function" ? getKnownFarmers(DOSSIER_REF) : DOSSIER_REF;
-  $("#dl").innerHTML = DOSSIER_REF.map(d => `<option value="${esc(d.dossier_no)}">${esc(d.farmer_name)} - ${esc(d.zone)}</option>`).join("");
-  $("#fcl").innerHTML = [...new Set(DOSSIER_REF.map(d => String(d.farmer_card_no || "").trim()).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
-  $("#fl").innerHTML = [...new Set(farmers.map(d => d.farmer_name).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join("");
-  $("#zl").innerHTML = [...new Set(farmers.map(d => d.zone).filter(Boolean))].map(z => `<option value="${esc(z)}">`).join("");
+  syncInvoiceDatalists();
 }
 function applyFarmerFill(match) {
   if (!match) return;
@@ -1968,24 +2380,33 @@ $("#queueT").onclick = async e => {
   if (delBtn) {
     const id = delBtn.dataset.delQueue;
     const target = QUEUE_ROWS.find(r => String(r.id) === String(id));
-    if (!target || !confirm("نقل هذا الموعد إلى سلة المحذوفات؟")) return;
-    const cleanTarget = { ...target };
-    delete cleanTarget.scheduled_date;
-    delete cleanTarget.notes;
-    const res = await softDeleteItem({
-      entityType: "موعد دور",
-      tableName: "pickup_appointments",
-      entityLabel: `دور #${target.queue_no} — ${target.farmer_name}`,
-      originalId: id,
-      payload: cleanTarget,
-      localOnly: !hasRemoteQueue
+    if (!target) return;
+    const ok = await confirmDelete("نقل هذا الموعد إلى سلة المحذوفات؟", {
+      details: `دور #${target.queue_no} — ${target.farmer_name}`
     });
-    if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
-    QUEUE_ROWS = QUEUE_ROWS.filter(r => String(r.id) !== String(id));
-    writeLocalQueue(QUEUE_ROWS);
-    renderQueueTable();
-    syncKioskLobby(null, QUEUE_ROWS);
-    toast("تم نقل الموعد إلى سلة المحذوفات");
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      const cleanTarget = { ...target };
+      delete cleanTarget.scheduled_date;
+      delete cleanTarget.notes;
+      const res = await softDeleteItem({
+        entityType: "موعد دور",
+        tableName: "pickup_appointments",
+        entityLabel: `دور #${target.queue_no} — ${target.farmer_name}`,
+        originalId: id,
+        payload: cleanTarget,
+        localOnly: !hasRemoteQueue
+      });
+      if (!res.ok) return toast(res.error?.message || "تعذّر الحذف", 1);
+      QUEUE_ROWS = QUEUE_ROWS.filter(r => String(r.id) !== String(id));
+      writeLocalQueue(QUEUE_ROWS);
+      renderQueueTable();
+      syncKioskLobby(null, QUEUE_ROWS);
+      toast("تم نقل الموعد إلى سلة المحذوفات");
+    } finally {
+      delBtn.disabled = false;
+    }
   }
 };
 
@@ -2054,9 +2475,21 @@ function readLocalNotifyLogs() {
   } catch (_) { return []; }
 }
 
+function syncNotifyTypesSelect(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  DB_NOTIFY_TYPES = items;
+  const sel = $("#nEventType");
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = items.map(t => `<option value="${esc(t.code)}">${esc(t.label)}</option>`).join("");
+  if (cur && items.some(t => t.code === cur)) sel.value = cur;
+}
+
 function updateNotifyMessagePreview() {
   const ev = $("#nEventType")?.value || "invoice_ready";
-  const tplKey = ev === "stock_arrival" ? "arrival" : ev === "queue_reminder" ? "queue" : "invoice";
+  const matchedType = DB_NOTIFY_TYPES.find(t => t.code === ev);
+  const tplKey = matchedType?.template_key
+    || (ev === "stock_arrival" ? "arrival" : ev === "queue_reminder" ? "queue" : "invoice");
   const invObj = open.find(x => String(x.id) === String($("#nInvSelect")?.value || ""));
   const msg = renderNotificationMessage(tplKey, {
     farmer: $("#nFarmerName")?.value?.trim() || "الفلاح الكريم",
@@ -2093,10 +2526,12 @@ async function loadNotifyTab() {
   NOTIFY_LOGS = readLocalNotifyLogs();
   hasRemoteNotify = false;
   try {
-    const [logRes, invRes] = await Promise.all([
+    const [logRes, invRes, notifyTypesRes] = await Promise.all([
       sb.from("farmer_notifications").select("*").order("id", { ascending: false }).limit(100),
-      sb.from("invoice_balance").select("*").gt("remaining", 0).order("id", { ascending: false }).limit(200)
+      sb.from("invoice_balance").select("*").gt("remaining", 0).order("id", { ascending: false }).limit(200),
+      typeof loadDbLookup === "function" ? loadDbLookup("notification_event_types", { force: true }) : Promise.resolve([])
     ]);
+    if (Array.isArray(notifyTypesRes) && notifyTypesRes.length) syncNotifyTypesSelect(notifyTypesRes);
     if (!logRes.error && Array.isArray(logRes.data)) {
       hasRemoteNotify = true;
       NOTIFY_LOGS = logRes.data;
@@ -2156,12 +2591,85 @@ function renderNotifyLogs() {
       `<b>${esc(l.farmer_name)}</b>`,
       esc(l.phone),
       l.channel === "sms" ? "SMS" : "WhatsApp",
-      l.event_type === "stock_arrival" ? "وصول صنف" : l.event_type === "queue_reminder" ? "تذكير بالدور" : "جاهزية فاتورة",
+      esc(typeof getLookupLabel === "function" ? getLookupLabel(DB_NOTIFY_TYPES, l.event_type, l.event_type) : l.event_type),
       esc(l.message),
       l.status === "sent_gateway" ? `<span class="tag-ok">مرسلة آلياً ✓</span>` : `<span style="color:var(--pr)">مُجهّزة ✓</span>`
     ])
   );
 }
+
+let activeInvLookupTable = null;
+function renderInvRefLookupChips() {
+  const box = $("#refLookupList");
+  if (!box || !activeInvLookupTable) return;
+  const items = activeInvLookupTable === "agricultural_zones"
+    ? DB_AGRI_ZONES
+    : activeInvLookupTable === "notification_event_types"
+    ? DB_NOTIFY_TYPES
+    : DB_CROP_TYPES;
+  box.innerHTML = (items || []).map(it => `<span class="lookup-chip">${esc(it.label || it.name || it.code)}</span>`).join("");
+}
+function openInvLookupModal(tableName) {
+  activeInvLookupTable = tableName;
+  const isZone = tableName === "agricultural_zones";
+  const isNotify = tableName === "notification_event_types";
+  $("#refLookupModalTitle").textContent = isZone
+    ? "إضافة منطقة فلاحية جديدة"
+    : isNotify
+    ? "إضافة نوع إشعار جديد للفلاحين"
+    : "إضافة نوع محصول جديد";
+  $("#refLookupInputLabel").textContent = isZone
+    ? "اسم المنطقة (Région)"
+    : isNotify
+    ? "تسمية نوع الإشعار"
+    : "اسم / رمز المحصول (Culture)";
+  $("#refLookupInput").placeholder = isZone
+    ? "مثال: TAMENTIT / CHAROUINE..."
+    : isNotify
+    ? "مثال: تنبيه بانتهاء المهلة / استدعاء لتكملة الملف..."
+    : "مثال: COLZA / SORGHO...";
+  $("#refLookupInput").value = "";
+  $("#refLookupTplWrap").hidden = !isNotify;
+  renderInvRefLookupChips();
+  $("#refLookupModal").hidden = false;
+  requestAnimationFrame(() => $("#refLookupInput").focus());
+}
+$("#addInvCropBtn")?.addEventListener("click", () => openInvLookupModal("crop_types"));
+$("#addInvZoneBtn")?.addEventListener("click", () => openInvLookupModal("agricultural_zones"));
+$("#addNotifyTypeBtn")?.addEventListener("click", () => openInvLookupModal("notification_event_types"));
+$("#closeRefLookupModalBtn")?.addEventListener("click", () => { $("#refLookupModal").hidden = true; });
+$("#cancelRefLookupBtn")?.addEventListener("click", () => { $("#refLookupModal").hidden = true; });
+$("#refLookupModal")?.addEventListener("click", e => {
+  if (e.target === $("#refLookupModal")) $("#refLookupModal").hidden = true;
+});
+$("#fRefLookup")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!activeInvLookupTable) return;
+  const val = $("#refLookupInput").value.trim();
+  if (!val) return toast("أدخل القيمة الجديدة أولاً", 1);
+  const payload = activeInvLookupTable === "agricultural_zones"
+    ? { name: val }
+    : activeInvLookupTable === "notification_event_types"
+    ? { label: val, template_key: $("#refLookupTplSelect")?.value || "invoice" }
+    : { label: val, code: val.toUpperCase() };
+  const res = await addDbLookupItem(activeInvLookupTable, payload);
+  if (!res.ok) return toast(res.error?.message || "تعذّر الحفظ في قاعدة البيانات", 1);
+  if (activeInvLookupTable === "agricultural_zones") {
+    DB_AGRI_ZONES = res.items;
+    syncInvoiceDatalists();
+    if ($("#fi [name=region]") && res.item?.name) $("#fi [name=region]").value = res.item.name;
+  } else if (activeInvLookupTable === "notification_event_types") {
+    syncNotifyTypesSelect(res.items);
+    if ($("#nEventType") && res.item?.code) $("#nEventType").value = res.item.code;
+    updateNotifyMessagePreview();
+  } else {
+    DB_CROP_TYPES = res.items;
+    syncInvoiceDatalists();
+    if ($("#fi [name=culture]") && res.item?.code) $("#fi [name=culture]").value = res.item.code;
+  }
+  $("#refLookupModal").hidden = true;
+  toast(res.remote ? `تمت إضافة «${val}» وحفظها في قاعدة البيانات ✓` : `تمت إضافة «${val}» (نفّذ supabase-ops.sql للمزامنة السحابية)`);
+});
 
 $("#nInvSelect").onchange = e => {
   const i = open.find(x => String(x.id) === String(e.target.value));

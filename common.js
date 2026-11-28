@@ -362,7 +362,8 @@ function syncLocalCacheAfterRestore(tableName, restoredRow) {
     bon_sorties: "ccls_bons_2026_2027",
     dossier_receptions: "ccls_dossiers_2026_2027",
     pickup_appointments: "ccls_pickup_queue_v1",
-    invoice_notes: INVOICE_NOTES_KEY
+    invoice_notes: INVOICE_NOTES_KEY,
+    gate_verifications: "ccls_gate_verifications_v1"
   }[tableName];
   if (!mapKey || !restoredRow) return;
   try {
@@ -434,6 +435,128 @@ window.softDeleteItem = softDeleteItem;
 window.readRecycleBin = readRecycleBin;
 window.restoreRecycleItem = restoreRecycleItem;
 window.purgeRecycleItem = purgeRecycleItem;
+
+// ===========================================================
+// نافذة تأكيد الحذف والعمليات الحساسة داخل الصفحة (بديل window.confirm)
+// ===========================================================
+let activeConfirmResolve = null;
+
+function ensureConfirmModal() {
+  if (typeof document === "undefined" || !document.body) return null;
+  let backdrop = document.getElementById("cclsConfirmBackdrop");
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.id = "cclsConfirmBackdrop";
+    backdrop.className = "sticky-modal-backdrop";
+    backdrop.style.zIndex = "1400";
+    backdrop.hidden = true;
+    backdrop.innerHTML = `
+      <div class="sticky-modal" role="dialog" aria-modal="true" aria-labelledby="cclsConfirmTitle" style="max-width:460px">
+        <div class="sticky-modal-head">
+          <div>
+            <strong id="cclsConfirmTitle" style="font-size:1.05rem;color:var(--bad)">تأكيد الحذف</strong>
+            <div id="cclsConfirmMeta" style="font-size:.82rem;color:var(--mu);margin-top:2px" hidden></div>
+          </div>
+          <button type="button" class="f" id="cclsConfirmCloseBtn">إغلاق</button>
+        </div>
+        <p id="cclsConfirmMsg" style="margin:12px 0 8px;font-size:.95rem;line-height:1.6"></p>
+        <div id="cclsConfirmDetails" class="info" style="margin:0 0 12px;font-size:.84rem" hidden></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="f" id="cclsConfirmCancelBtn">إلغاء</button>
+          <button type="button" class="p" id="cclsConfirmOkBtn">تأكيد الحذف</button>
+        </div>
+      </div>`;
+    document.body.appendChild(backdrop);
+
+    const finish = ok => {
+      backdrop.hidden = true;
+      const fn = activeConfirmResolve;
+      activeConfirmResolve = null;
+      if (typeof fn === "function") fn(ok);
+    };
+
+    backdrop.querySelector("#cclsConfirmCloseBtn").onclick = () => finish(false);
+    backdrop.querySelector("#cclsConfirmCancelBtn").onclick = () => finish(false);
+    backdrop.querySelector("#cclsConfirmOkBtn").onclick = () => finish(true);
+    backdrop.onclick = e => { if (e.target === backdrop) finish(false); };
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !backdrop.hidden && activeConfirmResolve) {
+        finish(false);
+      }
+    });
+  }
+  return backdrop;
+}
+
+function confirmAction({
+  title = "تأكيد العملية",
+  meta = "",
+  message = "هل أنت متأكد من المتابعة؟",
+  details = "",
+  confirmLabel = "تأكيد",
+  cancelLabel = "إلغاء",
+  danger = true
+} = {}) {
+  const backdrop = ensureConfirmModal();
+  if (!backdrop) return Promise.resolve(false);
+  if (typeof activeConfirmResolve === "function") {
+    const prev = activeConfirmResolve;
+    activeConfirmResolve = null;
+    prev(false);
+  }
+  const titleEl = backdrop.querySelector("#cclsConfirmTitle");
+  const metaEl = backdrop.querySelector("#cclsConfirmMeta");
+  const msgEl = backdrop.querySelector("#cclsConfirmMsg");
+  const detailsEl = backdrop.querySelector("#cclsConfirmDetails");
+  const okBtn = backdrop.querySelector("#cclsConfirmOkBtn");
+  const cancelBtn = backdrop.querySelector("#cclsConfirmCancelBtn");
+
+  titleEl.textContent = title;
+  titleEl.style.color = danger ? "var(--bad)" : "var(--pr)";
+  if (meta) {
+    metaEl.textContent = meta;
+    metaEl.hidden = false;
+  } else {
+    metaEl.textContent = "";
+    metaEl.hidden = true;
+  }
+  msgEl.textContent = message;
+  if (details) {
+    detailsEl.textContent = details;
+    detailsEl.hidden = false;
+  } else {
+    detailsEl.textContent = "";
+    detailsEl.hidden = true;
+  }
+  cancelBtn.textContent = cancelLabel;
+  okBtn.textContent = confirmLabel;
+  okBtn.style.background = danger ? "var(--bad)" : "var(--pr)";
+  okBtn.style.borderColor = danger ? "var(--bad)" : "var(--pr)";
+  backdrop.hidden = false;
+  setTimeout(() => { try { cancelBtn.focus(); } catch (_) {} }, 20);
+
+  return new Promise(resolve => {
+    activeConfirmResolve = resolve;
+  });
+}
+
+function confirmDelete(message, optsOrDetails = {}) {
+  const opts = typeof optsOrDetails === "string"
+    ? { details: optsOrDetails }
+    : (optsOrDetails || {});
+  return confirmAction({
+    title: opts.title || "تأكيد الحذف",
+    meta: opts.meta || "",
+    message: message || "هل تريد حذف هذا السجل؟",
+    details: opts.details || "",
+    confirmLabel: opts.confirmLabel || "تأكيد الحذف",
+    cancelLabel: opts.cancelLabel || "إلغاء",
+    danger: true
+  });
+}
+
+window.confirmAction = confirmAction;
+window.confirmDelete = confirmDelete;
 
 // ===========================================================
 // ملاحظات سريعة (Sticky Notes) على أي فاتورة
@@ -613,7 +736,11 @@ async function openInvoiceNotesModal({ invoiceId, invoiceRef = "", farmerName = 
     if (dBtn) {
       const id = dBtn.dataset.delNote;
       const target = notes.find(x => String(x.id) === String(id));
-      if (!target || !confirm("نقل هذه الملاحظة إلى سلة المحذوفات؟")) return;
+      if (!target) return;
+      const ok = await confirmDelete("نقل هذه الملاحظة إلى سلة المحذوفات؟", {
+        details: target.note_text ? target.note_text.slice(0, 140) : ""
+      });
+      if (!ok) return;
       const res = await softDeleteItem({
         entityType: "ملاحظة فاتورة",
         tableName: "invoice_notes",
@@ -847,6 +974,497 @@ window.saveProductLossPctMap = saveProductLossPctMap;
 window.getProductNormalLossPct = getProductNormalLossPct;
 window.evaluateProductLossTolerance = evaluateProductLossTolerance;
 
+// ===========================================================
+// وحدات القياس لكل صنف: وزن الكيس والتحويل بين الكيس والقنطار والطن
+// ===========================================================
+const PRODUCT_UNITS_KEY = "ccls_product_units_v1";
+const DEFAULT_BAG_WEIGHT_KG = 50;
+const DEFAULT_PRODUCT_UNIT = "qtx";
+const UNIT_LABELS = {
+  qtx: "قنطار",
+  bag: "كيس",
+  ton: "طن",
+  kg: "كغ"
+};
+
+function normalizeBagWeightKg(val, fallback = DEFAULT_BAG_WEIGHT_KG) {
+  if (val === "" || val === null || val === undefined) return fallback;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0 || num > 10000) return fallback;
+  return Number(num.toFixed(2));
+}
+
+function normalizeUnitCode(val, fallback = DEFAULT_PRODUCT_UNIT) {
+  const s = String(val || "").trim().toLowerCase();
+  if (s === "bag" || s === "sac" || s === "كيس") return "bag";
+  if (s === "ton" || s === "t" || s === "طن") return "ton";
+  if (s === "kg" || s === "كغ") return "kg";
+  if (s === "qtx" || s === "qx" || s === "قنطار") return "qtx";
+  return fallback;
+}
+
+function readProductUnitsMap() {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(PRODUCT_UNITS_KEY) : null;
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveProductUnitsMap(items) {
+  const map = readProductUnitsMap();
+  (items || []).forEach(p => {
+    if (!p || typeof p !== "object") return;
+    const hasBw = p.bag_weight_kg !== undefined && p.bag_weight_kg !== null && p.bag_weight_kg !== "";
+    const hasDu = p.default_unit !== undefined && p.default_unit !== null && p.default_unit !== "";
+    if (!hasBw && !hasDu) return;
+
+    const existing = (p.id != null && map[`id:${p.id}`]) ||
+      (p.name && map[`name:${String(p.name).trim().toUpperCase()}`]) ||
+      {};
+    const entry = {
+      bag_weight_kg: hasBw
+        ? normalizeBagWeightKg(p.bag_weight_kg, existing.bag_weight_kg ?? DEFAULT_BAG_WEIGHT_KG)
+        : (existing.bag_weight_kg ?? DEFAULT_BAG_WEIGHT_KG),
+      default_unit: hasDu
+        ? normalizeUnitCode(p.default_unit, existing.default_unit || DEFAULT_PRODUCT_UNIT)
+        : (existing.default_unit || DEFAULT_PRODUCT_UNIT)
+    };
+    if (entry.default_unit === "kg") entry.default_unit = "qtx";
+    if (entry.bag_weight_kg <= 0 && entry.default_unit === "bag") entry.default_unit = "qtx";
+
+    if (p.id != null && p.id !== "") map[`id:${p.id}`] = entry;
+    const nameKey = String(p.name || "").trim().toUpperCase();
+    if (nameKey) map[`name:${nameKey}`] = entry;
+  });
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(PRODUCT_UNITS_KEY, JSON.stringify(map));
+    }
+  } catch (_) {}
+  return map;
+}
+
+function getProductUnitMeta(product, fallbackMap) {
+  const map = fallbackMap || readProductUnitsMap();
+  if (product && typeof product === "object") {
+    const idEntry = product.id != null ? map[`id:${product.id}`] : null;
+    const nameKey = String(product.name || "").trim().toUpperCase();
+    const nameEntry = nameKey ? map[`name:${nameKey}`] : null;
+    const cached = idEntry || nameEntry || {};
+    const bw = product.bag_weight_kg !== undefined && product.bag_weight_kg !== null && product.bag_weight_kg !== ""
+      ? normalizeBagWeightKg(product.bag_weight_kg, DEFAULT_BAG_WEIGHT_KG)
+      : normalizeBagWeightKg(cached.bag_weight_kg, DEFAULT_BAG_WEIGHT_KG);
+    let du = product.default_unit !== undefined && product.default_unit !== null && product.default_unit !== ""
+      ? normalizeUnitCode(product.default_unit, DEFAULT_PRODUCT_UNIT)
+      : normalizeUnitCode(cached.default_unit, DEFAULT_PRODUCT_UNIT);
+    if (du === "kg") du = "qtx";
+    if (bw <= 0 && du === "bag") du = "qtx";
+    return { bag_weight_kg: bw, default_unit: du };
+  }
+  const strKey = String(product || "").trim().toUpperCase();
+  const cached = strKey ? (map[`name:${strKey}`] || {}) : {};
+  const bw = normalizeBagWeightKg(cached.bag_weight_kg, DEFAULT_BAG_WEIGHT_KG);
+  let du = normalizeUnitCode(cached.default_unit, DEFAULT_PRODUCT_UNIT);
+  if (du === "kg") du = "qtx";
+  if (bw <= 0 && du === "bag") du = "qtx";
+  return { bag_weight_kg: bw, default_unit: du };
+}
+
+function getProductBagWeightKg(product, fallbackMap) {
+  return getProductUnitMeta(product, fallbackMap).bag_weight_kg;
+}
+
+function getProductDefaultUnit(product, fallbackMap) {
+  return getProductUnitMeta(product, fallbackMap).default_unit;
+}
+
+function convertQtyFromUnit({ qty = 0, fromUnit = "qtx", bagWeightKg = DEFAULT_BAG_WEIGHT_KG } = {}) {
+  const unit = normalizeUnitCode(fromUnit, "qtx");
+  const rawQty = Number(qty);
+  const bw = normalizeBagWeightKg(bagWeightKg, DEFAULT_BAG_WEIGHT_KG);
+
+  if (!Number.isFinite(rawQty) || rawQty < 0) {
+    return {
+      valid: false,
+      error: "أدخل كمية رقمية صالحة",
+      inputQty: 0,
+      fromUnit: unit,
+      bagWeightKg: bw,
+      kg: 0,
+      qtx: 0,
+      tons: 0,
+      bags: 0,
+      bagsExact: 0,
+      remainderKg: 0
+    };
+  }
+
+  let kg = 0;
+  if (unit === "qtx") kg = rawQty * 100;
+  else if (unit === "ton") kg = rawQty * 1000;
+  else if (unit === "kg") kg = rawQty;
+  else if (unit === "bag") {
+    if (!(bw > 0)) {
+      return {
+        valid: false,
+        error: "هذا الصنف مضبوط كسائب بدون أكياس (وزن الكيس = 0 كغ)؛ اختر القنطار أو الطن.",
+        inputQty: rawQty,
+        fromUnit: unit,
+        bagWeightKg: bw,
+        kg: 0,
+        qtx: 0,
+        tons: 0,
+        bags: 0,
+        bagsExact: 0,
+        remainderKg: 0
+      };
+    }
+    kg = rawQty * bw;
+  }
+
+  const cleanKg = Number(kg.toFixed(4));
+  const qtx = Number((cleanKg / 100).toFixed(4));
+  const tons = Number((cleanKg / 1000).toFixed(4));
+  const bagsExact = bw > 0 ? Number((cleanKg / bw).toFixed(4)) : 0;
+  const bags = bw > 0 ? Math.floor((cleanKg + 1e-6) / bw) : 0;
+  const remainderKg = bw > 0 ? Number(Math.max(0, cleanKg - bags * bw).toFixed(2)) : Number(cleanKg.toFixed(2));
+
+  return {
+    valid: true,
+    error: "",
+    inputQty: rawQty,
+    fromUnit: unit,
+    bagWeightKg: bw,
+    kg: Number(cleanKg.toFixed(2)),
+    qtx,
+    tons,
+    bags,
+    bagsExact,
+    remainderKg
+  };
+}
+
+function convertQtyFromQuintals({ qtx = 0, bagWeightKg = DEFAULT_BAG_WEIGHT_KG } = {}) {
+  return convertQtyFromUnit({ qty: qtx, fromUnit: "qtx", bagWeightKg });
+}
+
+function formatUnitEquivalents({ qtx = 0, bagWeightKg = DEFAULT_BAG_WEIGHT_KG, includeKg = false, excludeUnit = "" } = {}) {
+  const conv = convertQtyFromQuintals({ qtx, bagWeightKg });
+  if (!conv.valid) return "";
+  const parts = [];
+  if (excludeUnit !== "qtx") parts.push(`${n(conv.qtx)} قنطار`);
+  if (excludeUnit !== "bag") {
+    if (conv.bagWeightKg > 0) {
+      const isNearInt = Math.abs(conv.bagsExact - Math.round(conv.bagsExact)) < 0.005;
+      const bagTxt = isNearInt
+        ? `${n(Math.round(conv.bagsExact))} كيس`
+        : `${n(conv.bagsExact)} كيس`;
+      parts.push(`${bagTxt} (${n(conv.bagWeightKg)} كغ)`);
+    } else {
+      parts.push("سائب (بدون أكياس)");
+    }
+  }
+  if (excludeUnit !== "ton") parts.push(`${n(conv.tons)} طن`);
+  if (includeKg && excludeUnit !== "kg") parts.push(`${n(conv.kg)} كغ`);
+  return parts.join(" · ");
+}
+
+function unitSelectOptionsHtml(selectedUnit = "qtx", bagWeightKg = DEFAULT_BAG_WEIGHT_KG, includeKg = false) {
+  const bw = normalizeBagWeightKg(bagWeightKg, DEFAULT_BAG_WEIGHT_KG);
+  let sel = normalizeUnitCode(selectedUnit, "qtx");
+  if (bw <= 0 && sel === "bag") sel = "qtx";
+  const opts = [
+    ["qtx", "قنطار (100 كغ)", false],
+    ["bag", bw > 0 ? `كيس (${bw} كغ)` : "كيس (غير مفعّل - سائب)", !(bw > 0)],
+    ["ton", "طن (10 قنطار)", false]
+  ];
+  if (includeKg) opts.push(["kg", "كيلوغرام (كغ)", false]);
+  return opts
+    .map(([code, label, disabled]) =>
+      `<option value="${code}"${code === sel ? " selected" : ""}${disabled ? " disabled" : ""}>${esc(label)}</option>`
+    )
+    .join("");
+}
+
+window.UNIT_LABELS = UNIT_LABELS;
+window.DEFAULT_BAG_WEIGHT_KG = DEFAULT_BAG_WEIGHT_KG;
+window.readProductUnitsMap = readProductUnitsMap;
+window.saveProductUnitsMap = saveProductUnitsMap;
+window.getProductUnitMeta = getProductUnitMeta;
+window.getProductBagWeightKg = getProductBagWeightKg;
+window.getProductDefaultUnit = getProductDefaultUnit;
+window.convertQtyFromUnit = convertQtyFromUnit;
+window.convertQtyFromQuintals = convertQtyFromQuintals;
+window.formatUnitEquivalents = formatUnitEquivalents;
+window.unitSelectOptionsHtml = unitSelectOptionsHtml;
+
+// ===========================================================
+// الجداول المرجعية الديناميكية (Lookup Tables) في قاعدة البيانات
+// ===========================================================
+const DEFAULT_DB_LOOKUPS = {
+  gate_entry_types: [
+    { code: "truck_load", label: "شاحنة شحن / نقل أسمدة", sort_order: 10 },
+    { code: "truck_supply", label: "شاحنة توريد / إدخال بضاعة", sort_order: 20 },
+    { code: "farmer", label: "فلاح / مستفيد", sort_order: 30 },
+    { code: "official", label: "زائر / مصلحة رسمية", sort_order: 40 }
+  ],
+  gate_purposes: [
+    { code: "سحب أسمدة", label: "سحب أسمدة من المخزن", sort_order: 10 },
+    { code: "إيداع أو متابعة ملف", label: "إيداع أو متابعة ملف", sort_order: 20 },
+    { code: "تفريغ حمولة وارد", label: "تفريغ حمولة وارد", sort_order: 30 },
+    { code: "مراجعة الإدارة", label: "مراجعة الإدارة", sort_order: 40 },
+    { code: "صيانة أو خدمات", label: "صيانة أو خدمات", sort_order: 50 }
+  ],
+  gate_incident_types: [
+    { code: "mismatch", label: "عدم تطابق الحمولة أو ترقيم الشاحنة", sort_order: 10 },
+    { code: "duplicate_bon", label: "محاولة استعمال إذن خروج مكرر", sort_order: 20 },
+    { code: "unauthorized", label: "دخول أو خروج بدون إذن / وثيقة", sort_order: 30 },
+    { code: "dispute", label: "خلاف أو إشكال أمام البوابة", sort_order: 40 },
+    { code: "facility", label: "ملاحظة أمنية حول الأبواب / الإنارة / السياج", sort_order: 50 }
+  ],
+  stock_adjustment_types: [
+    { code: "damaged", label: "تالف (يُخصم من المخزون)", effect: "out", is_loss: true, sort_order: 10 },
+    { code: "lost", label: "ضائع / عجز جرد (يُخصم من المخزون)", effect: "out", is_loss: true, sort_order: 20 },
+    { code: "returned_supplier", label: "مرتجع للممون (يُخصم من المخزون)", effect: "out", is_loss: false, sort_order: 30 },
+    { code: "returned_farmer", label: "مرتجع من فلاح (يُضاف للمخزون +)", effect: "in", is_loss: false, sort_order: 40 }
+  ],
+  crop_types: [
+    { code: "BLE", label: "BLE — القمح", sort_order: 10 },
+    { code: "MAIS", label: "MAIS — الذرة", sort_order: 20 },
+    { code: "ORGE", label: "ORGE — الشعير", sort_order: 30 },
+    { code: "AVOINE", label: "AVOINE — الشوفان / الخرطال", sort_order: 40 },
+    { code: "TRITICALE", label: "TRITICALE — التريتيكال", sort_order: 50 }
+  ],
+  agricultural_zones: [
+    { name: "ADRAR", sort_order: 10 },
+    { name: "FENOUGHIL", sort_order: 20 },
+    { name: "ZET KENTA", sort_order: 30 },
+    { name: "HMADAT RAYA SBAA", sort_order: 40 },
+    { name: "SBAA", sort_order: 50 },
+    { name: "INZEGMIR", sort_order: 60 },
+    { name: "TAMMEST", sort_order: 70 },
+    { name: "AOULEF", sort_order: 80 },
+    { name: "REGGANE", sort_order: 90 },
+    { name: "TIMIMOUN", sort_order: 100 },
+    { name: "TSABIT", sort_order: 110 }
+  ],
+  notification_event_types: [
+    { code: "invoice_ready", label: "جاهزية الفاتورة للسحب", template_key: "invoice", sort_order: 10 },
+    { code: "stock_arrival", label: "وصول الصنف المنتظر للمخزن", template_key: "arrival", sort_order: 20 },
+    { code: "queue_reminder", label: "تذكير بموعد السحب ورقم الدور", template_key: "queue", sort_order: 30 }
+  ]
+};
+
+const DB_LOOKUP_MEM_CACHE = new Map();
+
+function lookupStorageKey(tableName) {
+  return `ccls_lookup_${tableName}_v1`;
+}
+
+function readLocalLookup(tableName) {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(lookupStorageKey(tableName)) : null;
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.length) return parsed;
+  } catch (_) {}
+  return (DEFAULT_DB_LOOKUPS[tableName] || []).map(x => ({ ...x }));
+}
+
+function writeLocalLookup(tableName, rows) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(lookupStorageKey(tableName), JSON.stringify(rows || []));
+    }
+  } catch (_) {}
+}
+
+function lookupRowKey(tableName, row) {
+  if (!row || typeof row !== "object") return "";
+  if (tableName === "agricultural_zones") {
+    return String(row.name || row.label || row.code || "").trim().toUpperCase();
+  }
+  return String(row.code || row.label || row.name || "").trim().toUpperCase();
+}
+
+function mergeLookupRows(tableName, primaryRows, fallbackRows) {
+  const map = new Map();
+  const addRow = r => {
+    if (!r || typeof r !== "object" || r.active === false) return;
+    const k = lookupRowKey(tableName, r);
+    if (!k) return;
+    if (!map.has(k)) {
+      map.set(k, { ...r });
+    } else {
+      const cur = map.get(k);
+      map.set(k, { ...cur, ...r });
+    }
+  };
+  (fallbackRows || []).forEach(addRow);
+  (primaryRows || []).forEach(addRow);
+  return [...map.values()].sort((a, b) => Number(a.sort_order ?? 100) - Number(b.sort_order ?? 100));
+}
+
+async function loadDbLookup(tableName, { force = false } = {}) {
+  const defaults = DEFAULT_DB_LOOKUPS[tableName] || [];
+  const localRows = readLocalLookup(tableName);
+  if (!force && DB_LOOKUP_MEM_CACHE.has(tableName)) {
+    const cached = DB_LOOKUP_MEM_CACHE.get(tableName);
+    if (Array.isArray(cached) && cached.length) return cached;
+  }
+  let merged = mergeLookupRows(tableName, localRows, defaults);
+  try {
+    if (typeof sb !== "undefined" && sb && typeof sb.from === "function") {
+      const { data, error } = await sb
+        .from(tableName)
+        .select("*")
+        .order("sort_order", { ascending: true })
+        .order("id", { ascending: true });
+      if (!error && Array.isArray(data)) {
+        const localOnly = localRows.filter(x => String(x.id || "").startsWith("local-"));
+        merged = mergeLookupRows(tableName, [...data, ...localOnly], defaults);
+        writeLocalLookup(tableName, merged);
+      }
+    }
+  } catch (_) {}
+  DB_LOOKUP_MEM_CACHE.set(tableName, merged);
+  return merged;
+}
+
+let lookupCodeSeq = 0;
+
+function makeLookupCode(tableName, labelText, explicitCode, existing = []) {
+  const cleanCode = String(explicitCode || "").trim();
+  if (cleanCode) {
+    return tableName === "crop_types" ? cleanCode.toUpperCase() : cleanCode;
+  }
+  const cleanLabel = String(labelText || "").trim();
+  if (tableName === "gate_purposes") return cleanLabel;
+  if (tableName === "crop_types") return cleanLabel.replace(/\s+/g, " ").toUpperCase();
+  const asciiSlug = cleanLabel
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (asciiSlug.length >= 2) return asciiSlug;
+  const usedCodes = new Set((existing || []).map(x => String(x.code || "").trim().toLowerCase()));
+  let candidate = "";
+  do {
+    lookupCodeSeq += 1;
+    candidate = `custom_${Date.now().toString(36)}_${lookupCodeSeq.toString(36)}`;
+  } while (usedCodes.has(candidate.toLowerCase()));
+  return candidate;
+}
+
+async function addDbLookupItem(tableName, payload = {}) {
+  const isZone = tableName === "agricultural_zones";
+  const rawLabel = String(payload.label ?? payload.name ?? "").trim();
+  if (!rawLabel) {
+    return { ok: false, error: { message: "يرجى إدخال الاسم أو التسمية أولاً" } };
+  }
+
+  const existing = await loadDbLookup(tableName);
+  const sortOrder = Number.isFinite(Number(payload.sort_order))
+    ? Number(payload.sort_order)
+    : Math.max(100, existing.reduce((m, x) => Math.max(m, Number(x.sort_order || 0)), 0) + 10);
+
+  let row;
+  if (isZone) {
+    const cleanName = rawLabel.replace(/\s+/g, " ").toUpperCase();
+    const dup = existing.some(x => String(x.name || "").trim().toUpperCase() === cleanName);
+    if (dup) return { ok: false, error: { message: "هذا الخيار مسجل بالفعل في القائمة" } };
+    row = {
+      name: cleanName,
+      active: true,
+      sort_order: sortOrder,
+      created_by: typeof ME !== "undefined" && ME ? (ME.full_name || ME.email || null) : null
+    };
+  } else {
+    const code = makeLookupCode(tableName, rawLabel, payload.code, existing);
+    const normLabel = rawLabel.replace(/\s+/g, " ").toLowerCase();
+    const normCode = code.toLowerCase();
+    const dup = existing.some(x =>
+      String(x.code || "").trim().toLowerCase() === normCode ||
+      String(x.label || "").trim().replace(/\s+/g, " ").toLowerCase() === normLabel
+    );
+    if (dup) return { ok: false, error: { message: "هذا الخيار مسجل بالفعل في القائمة" } };
+    row = {
+      code,
+      label: rawLabel,
+      active: true,
+      sort_order: sortOrder,
+      created_by: typeof ME !== "undefined" && ME ? (ME.full_name || ME.email || null) : null
+    };
+    if (tableName === "stock_adjustment_types") {
+      row.effect = payload.effect === "in" ? "in" : "out";
+      row.is_loss = Boolean(payload.is_loss);
+    } else if (tableName === "notification_event_types") {
+      row.template_key = ["invoice", "arrival", "queue"].includes(payload.template_key)
+        ? payload.template_key
+        : "invoice";
+    }
+  }
+
+  let saved = { id: `local-${Date.now()}`, ...row };
+  let remote = false;
+  try {
+    if (typeof sb !== "undefined" && sb && typeof sb.from === "function") {
+      const { data, error } = await sb.from(tableName).insert(row).select().single();
+      if (!error && data) {
+        saved = data;
+        remote = true;
+      } else if (error && !/does not exist|relation|schema cache/i.test(error.message || "")) {
+        return { ok: false, error };
+      }
+    }
+  } catch (_) {}
+
+  const updated = mergeLookupRows(tableName, [...existing, saved], DEFAULT_DB_LOOKUPS[tableName] || []);
+  writeLocalLookup(tableName, updated);
+  DB_LOOKUP_MEM_CACHE.set(tableName, updated);
+  return { ok: true, item: saved, items: updated, remote };
+}
+
+function getLookupLabel(items, value, fallback = "") {
+  const key = String(value || "").trim().toLowerCase();
+  if (!key) return fallback;
+  const match = (items || []).find(x =>
+    String(x.code || "").trim().toLowerCase() === key ||
+    String(x.name || "").trim().toLowerCase() === key
+  );
+  return match ? (match.label || match.name || match.code || fallback) : (fallback || value);
+}
+
+function isAddStockAdjustment(adjType, adjTypesList) {
+  const key = String(adjType || "").trim().toLowerCase();
+  if (!key) return false;
+  const list = Array.isArray(adjTypesList) && adjTypesList.length
+    ? adjTypesList
+    : (DB_LOOKUP_MEM_CACHE.get("stock_adjustment_types") || readLocalLookup("stock_adjustment_types"));
+  const hit = list.find(x => String(x.code || "").trim().toLowerCase() === key);
+  if (hit && (hit.effect === "in" || hit.effect === "out")) return hit.effect === "in";
+  return key === "returned_farmer";
+}
+
+function isLossStockAdjustment(adjType, adjTypesList) {
+  const key = String(adjType || "").trim().toLowerCase();
+  if (!key) return false;
+  const list = Array.isArray(adjTypesList) && adjTypesList.length
+    ? adjTypesList
+    : (DB_LOOKUP_MEM_CACHE.get("stock_adjustment_types") || readLocalLookup("stock_adjustment_types"));
+  const hit = list.find(x => String(x.code || "").trim().toLowerCase() === key);
+  if (hit && typeof hit.is_loss === "boolean") return hit.is_loss;
+  return key === "damaged" || key === "lost";
+}
+
+window.DEFAULT_DB_LOOKUPS = DEFAULT_DB_LOOKUPS;
+window.loadDbLookup = loadDbLookup;
+window.addDbLookupItem = addDbLookupItem;
+window.getLookupLabel = getLookupLabel;
+window.isAddStockAdjustment = isAddStockAdjustment;
+window.isLossStockAdjustment = isLossStockAdjustment;
+
 
 // ===========================================================
 const $ = s => document.querySelector(s);
@@ -864,8 +1482,50 @@ function applyTheme(mode) {
 applyVisualSettings();
 
 const tbl = (h, rows) => rows.length
-  ? `<table><thead><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+  ? `<table><thead><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r => {
+      const isObj = r && !Array.isArray(r) && Array.isArray(r.cells);
+      const cells = isObj ? r.cells : r;
+      const cls = isObj && r.className ? ` class="${esc(r.className)}"` : "";
+      const rowIdAttr = isObj && r.rowId != null ? ` data-row-id="${esc(r.rowId)}"` : "";
+      return `<tr${cls}${rowIdAttr}>${cells.map(c => `<td>${c}</td>`).join("")}</tr>`;
+    }).join("")}</tbody></table>`
   : `<p class="empty-state">لا توجد بيانات مسجلة لعرضها حالياً.</p>`;
+
+function getInvoiceDepletionInfo(inv) {
+  const qty = Number(inv?.qty ?? 0);
+  const remaining = Number(inv?.remaining ?? 0);
+  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(remaining) || remaining <= 0) {
+    const pctZero = qty > 0 && Number.isFinite(remaining) ? Math.max(0, Number(((remaining / qty) * 100).toFixed(1))) : 0;
+    return { isNearDepletion: false, level: "normal", remainingPct: pctZero, rowClass: "" };
+  }
+  const pct = (remaining / qty) * 100;
+  let roundedPct = Number(pct.toFixed(1));
+  if (pct < 5 && roundedPct >= 5) roundedPct = 4.9;
+  if (pct > 0 && roundedPct <= 0) roundedPct = 0.1;
+  if (pct < 2) {
+    return {
+      isNearDepletion: true,
+      level: "critical",
+      remainingPct: roundedPct,
+      rowClass: "row-depleting row-depleting-critical"
+    };
+  }
+  if (pct < 5) {
+    return {
+      isNearDepletion: true,
+      level: "warning",
+      remainingPct: roundedPct,
+      rowClass: "row-depleting row-depleting-soon"
+    };
+  }
+  return {
+    isNearDepletion: false,
+    level: "normal",
+    remainingPct: roundedPct,
+    rowClass: ""
+  };
+}
+window.getInvoiceDepletionInfo = getInvoiceDepletionInfo;
 
 function playFeedbackTone(isErr) {
   try {
@@ -899,8 +1559,15 @@ function toast(m, bad) {
 }
 
 async function loadProducts() {
-  const { data } = await sb.from("products").select("name").order("name");
+  let { data, error } = await sb.from("products").select("id,name,bag_weight_kg,default_unit").order("name");
+  if (error) {
+    const basic = await sb.from("products").select("id,name").order("name");
+    data = basic.data;
+  } else if (Array.isArray(data)) {
+    saveProductUnitsMap(data);
+  }
   if ($("#pl")) $("#pl").innerHTML = (data || []).map(p => `<option value="${esc(p.name)}">`).join("");
+  return data || [];
 }
 async function productId(name) {
   const clean = String(name || "").trim();
@@ -960,7 +1627,8 @@ const BTN_PERMS = {
 const FEAT_PERMS = {
   "feat:financials": "عرض الأسعار والقيم المالية (دج)",
   "feat:settings_system": "تعديل إعدادات المؤسسة والمخزون والنسخ الاحتياطي",
-  "feat:audit_view": "عرض سجل النشاط والتعديلات"
+  "feat:audit_view": "عرض سجل النشاط والتعديلات",
+  "feat:gate_delete": "حذف سجل التحقق عند البوابة (المدير ورئيس مصلحة الأمن)"
 };
 
 const PAGES = [
@@ -1034,9 +1702,59 @@ function hasFeatPerm(code, perms = ME_PERMS) {
   return perms.includes(code);
 }
 
+function normalizeArRoleText(s) {
+  return String(s || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+}
+
+function canDeleteGateLogs() {
+  if (!ME) return false;
+  if (ADMIN_ROLES.has(ME.role)) return true;
+  const roleCode = String(ME.role || "").trim().toLowerCase();
+  const allowedCodes = new Set([
+    "admin",
+    "director",
+    "directeur",
+    "manager",
+    "general_manager",
+    "dg",
+    "mudir",
+    "security_head",
+    "security_chief",
+    "chief_security",
+    "chef_securite",
+    "head_of_security",
+    "security_manager",
+    "responsable_securite"
+  ]);
+  if (allowedCodes.has(roleCode)) return true;
+
+  const roleName = normalizeArRoleText(ROLES[ME.role] || "");
+  if (
+    roleName.includes("مدير") ||
+    roleName.includes("directeur") ||
+    (roleName.includes("رئيس") && roleName.includes("امن")) ||
+    (roleName.includes("chef") && roleName.includes("securit")) ||
+    (roleName.includes("responsable") && roleName.includes("securit"))
+  ) {
+    return true;
+  }
+
+  if (Array.isArray(ME_PERMS) && ME_PERMS.includes("feat:gate_delete")) {
+    return true;
+  }
+  return false;
+}
+
 window.hasPageAccess = hasPageAccess;
 window.hasBtnPerm = hasBtnPerm;
 window.hasFeatPerm = hasFeatPerm;
+window.canDeleteGateLogs = canDeleteGateLogs;
 window.expandLegacyPermsToV2 = expandLegacyPermsToV2;
 window.RBAC_V2_MARKER = RBAC_V2_MARKER;
 window.PAGE_PERMS = PAGE_PERMS;
@@ -1087,7 +1805,8 @@ function applyActionPermissions(root = document) {
     });
   };
 
-  toggleEls("[data-del], [data-del-i], [data-del-p], [data-del-r], [data-del-inv], [data-del-log], [data-del-adj], [data-del-queue], [data-del-transfer], [data-del-driver], [data-del-note], [data-purge-bin], [data-act='del'], button.btn-danger:not(#gateStopCam):not(#denyGateExitBtn):not(#logUnknownBlockBtn)", canDelete);
+  toggleEls("[data-del], [data-del-i], [data-del-p], [data-del-r], [data-del-inv], [data-del-log], [data-del-adj], [data-del-queue], [data-del-transfer], [data-del-driver], [data-del-note], [data-purge-bin], [data-act='del'], button.btn-danger:not(#gateStopCam):not(#stopCamBtn):not(#closeCardCamBtn):not(#pubStopCam):not(#clearCardPhotoBtn):not(#clearBonPhotoBtn):not(#denyGateExitBtn):not(#logUnknownBlockBtn):not([data-del-gate])", canDelete);
+  toggleEls("[data-del-gate]", canDeleteGateLogs());
   toggleEls("[data-edit], [data-edit-i], [data-edit-p], [data-edit-r], [data-edit-inv], [data-edit-log], [data-edit-bon], [data-edit-adj], [data-edit-driver], [data-queue-status], [data-toggle-note], [data-visitor-exit], [data-toggle-incident], [data-toggle-watch]", canEdit);
   toggleEls("[data-restore-bin]", canEdit || canCreate);
   toggleEls("[data-revoke-session]", isAdmin);
@@ -1100,7 +1819,7 @@ function applyActionPermissions(root = document) {
   toggleEls("#dashRefresh, #gateRefreshBtn", canRefresh);
 
   // Create forms submit buttons (allow save if creating or currently in edit mode with edit permission)
-  toggleEls("#addLine, #submitDossierBtn, #submitInvBtn, #submitPickupBtn, #submitReceiptBtn, #submitAdjBtn, #submitQueueBtn, #submitTransferBtn, #submitDriverBtn, #addStickyNoteBtn, #submitVisitorBtn, #submitIncidentBtn, #submitWatchBtn, #submitShiftBtn, #confirmGateExitBtn, #denyGateExitBtn, #fw button.p, #fc button.p, #fp2 button.p, #fBon button.p, #fu button.p, #fro button.p", canCreate);
+  toggleEls("#addLine, .lookup-add-btn, #submitDossierBtn, #submitInvBtn, #submitPickupBtn, #submitReceiptBtn, #submitAdjBtn, #submitQueueBtn, #submitTransferBtn, #submitDriverBtn, #addStickyNoteBtn, #submitVisitorBtn, #submitIncidentBtn, #submitWatchBtn, #submitShiftBtn, #confirmGateExitBtn, #denyGateExitBtn, #fw button.p, #fc button.p, #fp2 button.p, #fBon button.p, #fu button.p, #fro button.p", canCreate);
   if (!canCreate && !canEdit) {
     toggleEls("#fi button.p, #fp button.p, #fr button.p, #fAdj button.p, #fqApp button.p, #fTransfer button.p, #fDriver button.p, #fVisitor button.p, #fIncident button.p, #fWatch button.p, #fShift button.p", false);
   }
@@ -1602,7 +2321,7 @@ function startApp({ page, tabs, ready }) {
       APP_SETTINGS_KEY, LOW_STOCK_KEY, THEME_KEY,
       "ccls_dossiers_2026_2027", "ccls_invoice_meta", "ccls_bons_2026_2027", "ccls_stock_in_expiry",
       "ccls_stock_adjustments_v1", "ccls_pickup_queue_v1", "ccls_farmer_notifications_v1",
-      "ccls_warehouse_transfers_v1", "ccls_drivers_registry_v1", PRODUCT_LOSS_PCT_KEY, BON_PHOTOS_KEY,
+      "ccls_warehouse_transfers_v1", "ccls_drivers_registry_v1", PRODUCT_LOSS_PCT_KEY, PRODUCT_UNITS_KEY, BON_PHOTOS_KEY,
       FARMER_CARD_PHOTOS_KEY, RECYCLE_BIN_KEY, INVOICE_NOTES_KEY,
       "ccls_gate_verifications_v1", "ccls_gate_visitors_v1", "ccls_gate_incidents_v1", "ccls_gate_watchlist_v1", "ccls_gate_shifts_v1"
     ];
@@ -1632,7 +2351,7 @@ function startApp({ page, tabs, ready }) {
         APP_SETTINGS_KEY, LOW_STOCK_KEY, THEME_KEY,
         "ccls_dossiers_2026_2027", "ccls_invoice_meta", "ccls_bons_2026_2027", "ccls_stock_in_expiry",
         "ccls_stock_adjustments_v1", "ccls_pickup_queue_v1", "ccls_farmer_notifications_v1",
-        "ccls_warehouse_transfers_v1", "ccls_drivers_registry_v1", PRODUCT_LOSS_PCT_KEY, BON_PHOTOS_KEY,
+        "ccls_warehouse_transfers_v1", "ccls_drivers_registry_v1", PRODUCT_LOSS_PCT_KEY, PRODUCT_UNITS_KEY, BON_PHOTOS_KEY,
         FARMER_CARD_PHOTOS_KEY, RECYCLE_BIN_KEY, INVOICE_NOTES_KEY,
         "ccls_gate_verifications_v1", "ccls_gate_visitors_v1", "ccls_gate_incidents_v1", "ccls_gate_watchlist_v1", "ccls_gate_shifts_v1"
       ]);
@@ -1663,13 +2382,19 @@ function startApp({ page, tabs, ready }) {
     }
   };
 
-  $("#clearCacheBtn").onclick = () => {
+  $("#clearCacheBtn").onclick = async () => {
     if (!hasFeatPerm("feat:settings_system")) return toast("ليست لديك صلاحية تنظيف الذاكرة المؤقتة", 1);
-    if (!confirm("هل تريد حذف البيانات المخزنة مؤقتاً في هذا المتصفح (مع الإبقاء على تسجيل الدخول)؟")) return;
+    const ok = await confirmAction({
+      title: "تنظيف الذاكرة المؤقتة",
+      message: "هل تريد حذف البيانات المخزنة مؤقتاً في هذا المتصفح (مع الإبقاء على تسجيل الدخول)؟",
+      confirmLabel: "تنظيف الذاكرة",
+      danger: true
+    });
+    if (!ok) return;
     [
       "ccls_dossiers_2026_2027", "ccls_invoice_meta", "ccls_bons_2026_2027", "ccls_stock_in_expiry",
       "ccls_stock_adjustments_v1", "ccls_pickup_queue_v1", "ccls_farmer_notifications_v1",
-      "ccls_warehouse_transfers_v1", "ccls_drivers_registry_v1", PRODUCT_LOSS_PCT_KEY, BON_PHOTOS_KEY,
+      "ccls_warehouse_transfers_v1", "ccls_drivers_registry_v1", PRODUCT_LOSS_PCT_KEY, PRODUCT_UNITS_KEY, BON_PHOTOS_KEY,
       FARMER_CARD_PHOTOS_KEY, RECYCLE_BIN_KEY, INVOICE_NOTES_KEY,
       "ccls_gate_verifications_v1", "ccls_gate_visitors_v1", "ccls_gate_incidents_v1", "ccls_gate_watchlist_v1", "ccls_gate_shifts_v1"
     ].forEach(k => {
@@ -1679,9 +2404,15 @@ function startApp({ page, tabs, ready }) {
     toast("تم تنظيف الذاكرة المؤقتة بنجاح");
   };
 
-  $("#resetAllSettingsBtn").onclick = () => {
+  $("#resetAllSettingsBtn").onclick = async () => {
     if (!hasFeatPerm("feat:settings_system")) return toast("ليست لديك صلاحية استعادة الإعدادات", 1);
-    if (!confirm("استعادة جميع إعدادات النظام والمظهر إلى القيم الافتراضية؟")) return;
+    const ok = await confirmAction({
+      title: "استعادة الإعدادات الافتراضية",
+      message: "استعادة جميع إعدادات النظام والمظهر إلى القيم الافتراضية؟",
+      confirmLabel: "استعادة الافتراضي",
+      danger: true
+    });
+    if (!ok) return;
     resetAppSettings();
     syncSettingsUI();
     toast("تمت استعادة الإعدادات الافتراضية");

@@ -139,6 +139,7 @@ function permMatrixHtml(rawSel, dis, collapsible = false) {
     <div class="preset-bar">
       <button type="button" class="f" data-preset="all">تحديد الكل</button>
       <button type="button" class="f" data-preset="security_guard">عون أمن البوابة فقط</button>
+      <button type="button" class="f" data-preset="security_head">رئيس مصلحة الأمن</button>
       <button type="button" class="f" data-preset="director_mobile">مدير (قراءة فقط من الهاتف)</button>
       <button type="button" class="f" data-preset="readonly">قراءة وطباعة فقط</button>
       <button type="button" class="f" data-preset="operator">إدخال وتعديل بدون حذف</button>
@@ -181,6 +182,10 @@ function applyPresetToScope(scope, preset) {
     setChecked(v => [
       "page:gate", "btn:create", "btn:edit", "btn:print", "btn:csv", "btn:refresh", "bons"
     ].includes(v));
+  } else if (preset === "security_head") {
+    setChecked(v => [
+      "page:gate", "btn:create", "btn:edit", "btn:delete", "btn:print", "btn:csv", "btn:refresh", "feat:gate_delete", "feat:audit_view", "bons"
+    ].includes(v));
   } else if (preset === "director_mobile") {
     setChecked(v => [
       "page:analytics", "btn:refresh", "feat:financials"
@@ -193,7 +198,7 @@ function applyPresetToScope(scope, preset) {
     ].includes(v));
   } else if (preset === "operator") {
     setChecked(v =>
-      !["page:users", "users", "roles", "btn:delete", "feat:settings_system"].includes(v)
+      !["page:users", "users", "roles", "btn:delete", "feat:settings_system", "feat:gate_delete"].includes(v)
     );
   } else if (preset === "bons_only") {
     setChecked(v => [
@@ -269,10 +274,25 @@ $("#roT").onclick = async e => {
   const b = e.target.closest("button[data-code]"); if (!b) return;
   const tr = b.closest("tr"), code = b.dataset.code;
   if (b.dataset.act === "del") {
-    if (!confirm("حذف هذا المنصب؟")) return;
-    const { error } = await sb.from("roles").delete().eq("code", code);
-    if (error) return toast(error.code === "23503" ? "لا يمكن الحذف: يوجد مستخدمون بهذا المنصب" : error.message, 1);
-    toast("تم الحذف"); return loadRoles();
+    const rName = tr.querySelector("[data-n]")?.value?.trim() || code;
+    const ok = await confirmDelete("هل تريد حذف هذا المنصب؟", {
+      details: `المنصب: ${rName} (${code})`
+    });
+    if (!ok) return;
+    b.disabled = true;
+    try {
+      const { count } = await sb.from("profiles").select("user_id", { count: "exact", head: true }).eq("role", code);
+      if (count && count > 0) return toast("لا يمكن الحذف: يوجد مستخدمون بهذا المنصب", 1);
+      await sb.from("role_permissions").delete().eq("role_code", code);
+      const { error } = await sb.from("roles").delete().eq("code", code);
+      if (error) return toast(error.code === "23503" ? "لا يمكن الحذف: يوجد مستخدمون بهذا المنصب" : error.message, 1);
+      toast("تم الحذف");
+      await loadRoles();
+      resetNew();
+      return;
+    } finally {
+      b.disabled = false;
+    }
   }
   await syncExtendedCatalogToDb();
   const is_admin = tr.querySelector("[data-adm]").checked;
@@ -526,7 +546,13 @@ $("#sessionsT").onclick = async e => {
   if (!btn) return;
   const key = btn.dataset.revokeSession;
   if (!key) return;
-  if (!confirm(`إنهاء جلسة "${btn.dataset.fullName || "المستخدم"}" على (${btn.dataset.device || "الجهاز"}) عن بُعد؟`)) return;
+  const ok = await confirmAction({
+    title: "إنهاء الجلسة عن بُعد",
+    message: `إنهاء جلسة "${btn.dataset.fullName || "المستخدم"}" على (${btn.dataset.device || "الجهاز"}) عن بُعد؟`,
+    confirmLabel: "إنهاء الجلسة",
+    danger: true
+  });
+  if (!ok) return;
   btn.disabled = true;
   const nowIso = new Date().toISOString();
   try {
