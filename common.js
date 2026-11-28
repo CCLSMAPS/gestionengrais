@@ -1534,6 +1534,14 @@ function formatUserDate(value, options = {}) {
 }
 
 window.formatUserDate = formatUserDate;
+window.formatUserNumber = n;
+window.formatUserTime = function(value = new Date()) {
+  const s = getAppSettings();
+  const locale = s.language === "fr" ? "fr-FR" : "ar-DZ";
+  const numberingSystem = s.digitStyle === "arabic" ? "arab" : "latn";
+  const date = value instanceof Date ? value : new Date(value);
+  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", numberingSystem }).format(date);
+};
 
 let CCLS_MAINTENANCE = { enabled: false, message: "", updated_at: null };
 function ensureMaintenanceBanner() {
