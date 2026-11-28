@@ -1739,6 +1739,7 @@ function renderMaintenanceBanner() {
   if (document.documentElement) document.documentElement.setAttribute("data-maintenance", CCLS_MAINTENANCE.enabled ? "on" : "off");
 }
 async function refreshMaintenanceMode() {
+  const isFrench = document.documentElement?.lang === "fr";
   if (typeof sb === "undefined" || !sb) return CCLS_MAINTENANCE;
   try {
     const { data, error } = await sb.from("ccls_maintenance_state").select("enabled,message,updated_at").eq("id", 1).maybeSingle();
@@ -1761,10 +1762,14 @@ async function refreshMaintenanceMode() {
   if (status) status.textContent = CCLS_MAINTENANCE.unavailable
     ? (isFrench ? "Mode maintenance indisponible : exécutez d'abord supabase-maintenance-preferences.sql." : "ميزة الصيانة غير جاهزة: نفّذ ملف supabase-maintenance-preferences.sql أولاً.")
     : CCLS_MAINTENANCE.enabled ? (isFrench ? "Maintenance active — les écritures sont bloquées au niveau de la base de données." : "الصيانة مفعّلة — جميع عمليات الكتابة محظورة على مستوى قاعدة البيانات.") : (isFrench ? "Le système fonctionne normalement." : "النظام يعمل بصورة طبيعية.");
-  if (msg && !msg.value) msg.value = CCLS_MAINTENANCE.message || "التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط.";
+  if (msg && !msg.value) msg.value = CCLS_MAINTENANCE.message || (isFrench
+    ? "L'application est temporairement en maintenance. Vous pouvez consulter les données uniquement."
+    : "التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط.");
   if (btn) {
     btn.disabled = !isAdmin || !!CCLS_MAINTENANCE.unavailable;
-    btn.textContent = CCLS_MAINTENANCE.enabled ? "إيقاف وضع الصيانة" : "تفعيل وضع الصيانة";
+    btn.textContent = CCLS_MAINTENANCE.enabled
+      ? (isFrench ? "Désactiver le mode maintenance" : "إيقاف وضع الصيانة")
+      : (isFrench ? "Activer le mode maintenance" : "تفعيل وضع الصيانة");
     btn.className = CCLS_MAINTENANCE.enabled ? "p" : "f";
   }
   return CCLS_MAINTENANCE;
