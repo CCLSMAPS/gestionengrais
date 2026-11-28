@@ -135,7 +135,7 @@ function renderKiosk(data, sourceLabel) {
     const unit = p.sale_basis === "liter" ? "لتر" : p.sale_basis === "kg" ? "كغ" : "قنطار";
     const pack = p.sale_basis === "bulk_qtx" ? "بالقنطار" : (esc(p.package_label || "العبوة") + " · " + n(factor) + " " + unit);
     return `<article style="border:1px solid var(--bd);border-radius:12px;padding:14px;background:var(--sf2);display:grid;grid-template-columns:1fr;gap:8px">
-      <strong style="font-size:1.2rem">${esc(p.name)}</strong><div style="color:var(--mu)">${pack}</div>
+      ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" style="width:100%;height:150px;object-fit:contain;background:#fff;border-radius:8px">` : ""}<strong style="font-size:1.2rem">${esc(p.name)}</strong><div style="color:var(--mu)">${pack}</div>
       <div>السعر المدعّم للوحدة: <b>${n(p.subsidized_unit_price)} دج / ${unit}</b></div>
       <div>السعر المدعّم للعبوة: <b>${n(Number(p.subsidized_unit_price)*factor)} دج</b></div>
       <div>السعر TTC للوحدة: <b>${n(p.ttc_unit_price)} دج / ${unit}</b></div>
