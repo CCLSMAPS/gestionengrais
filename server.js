@@ -83,6 +83,32 @@ const CSP_HEADER = [
   "form-action 'self'",
 ].join("; ");
 
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith("/api/") || req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+  const authorization = String(req.headers.authorization || "");
+  if (!authorization.startsWith("Bearer ")) return next();
+  try {
+    const stateResp = await fetch(`${SUPABASE_URL}/rest/v1/ccls_maintenance_state?select=enabled,message&id=eq.1`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: authorization }
+    });
+    if (stateResp.ok) {
+      const rows = await stateResp.json();
+      const state = Array.isArray(rows) ? rows[0] : null;
+      if (state?.enabled === true) {
+        res.setHeader("Cache-Control", "no-store");
+        return res.status(503).json({
+          error: String(state.message || "النظام في وضع الصيانة: القراءة فقط."),
+          code: "CCLS_MAINTENANCE_MODE",
+          readOnly: true
+        });
+      }
+    }
+  } catch (_) {
+    // Database triggers remain the authoritative protection if the status check is unavailable.
+  }
+  return next();
+});
+
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
