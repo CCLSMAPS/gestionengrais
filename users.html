@@ -440,7 +440,7 @@ let SESSIONS_CACHE = [];
 function fmtSessDateTime(iso) {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+    return window.formatUserDate ? window.formatUserDate(iso, { includeTime: true }) : new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
   } catch (_) {
     return String(iso).slice(0, 16);
   }
