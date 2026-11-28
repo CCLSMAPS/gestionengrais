@@ -142,6 +142,159 @@ function resetAppSettings() {
   return fresh;
 }
 
+// ===== Traduction centralisée arabe / français =====
+// لا تتم ترجمة القيم التي يُدخلها المستخدم؛ تقتصر المعالجة على النصوص الثابتة المطابقة للقاموس.
+const CCLS_TRANSLATIONS = {
+  "تسيير مخزون الأسمدة": "Gestion du stock d'engrais",
+  "تسيير المخزن": "Gestion du magasin",
+  "لوحة التسيير": "Tableau de gestion",
+  "لوحة التحكم التحليلية": "Tableau de bord analytique",
+  "إحصائيات الزراعات والمساحات": "Statistiques des cultures et des superficies",
+  "المستخدمون والصلاحيات": "Utilisateurs et autorisations",
+  "أذون الخروج": "Bons de sortie",
+  "بوابة أعوان الأمن": "Portail des agents de sécurité",
+  "استقبال ملفات الفلاحين": "Réception des dossiers des agriculteurs",
+  "الإعدادات": "Paramètres",
+  "خروج": "Déconnexion",
+  "بحث": "Rechercher",
+  "إضافة": "Ajouter",
+  "حفظ": "Enregistrer",
+  "إلغاء": "Annuler",
+  "إغلاق": "Fermer",
+  "تأكيد": "Confirmer",
+  "حذف": "Supprimer",
+  "تعديل": "Modifier",
+  "تحديث": "Actualiser",
+  "تحديث الآن": "Actualiser maintenant",
+  "تصدير CSV": "Exporter en CSV",
+  "تصدير PDF": "Exporter en PDF",
+  "طباعة": "Imprimer",
+  "طباعة القائمة": "Imprimer la liste",
+  "تحميل": "Télécharger",
+  "السنة": "Année",
+  "التاريخ": "Date",
+  "تاريخ الفاتورة": "Date de la facture",
+  "رقم الفاتورة": "N° de facture",
+  "رقم الملف": "N° de dossier",
+  "المنطقة": "Région",
+  "المخزن": "Magasin",
+  "نوع المنتج": "Type de produit",
+  "نوع السماد": "Type d'engrais",
+  "نوع المحصول": "Type de culture",
+  "الكمية": "Quantité",
+  "الكمية الإجمالية": "Quantité totale",
+  "الحالة": "Statut",
+  "إجراء": "Action",
+  "ملاحظات": "Remarques",
+  "اسم المستخدم": "Nom d'utilisateur",
+  "كلمة المرور": "Mot de passe",
+  "الاسم الكامل": "Nom complet",
+  "رقم الهاتف": "Numéro de téléphone",
+  "متصل": "Connecté",
+  "جارٍ التحميل...": "Chargement...",
+  "جاري التحميل...": "Chargement...",
+  "لا توجد بيانات مسجلة لعرضها حالياً.": "Aucune donnée enregistrée à afficher pour le moment.",
+  "كل المناطق": "Toutes les régions",
+  "الكل": "Tout",
+  "قيد السحب": "En cours de retrait",
+  "مكتملة بالكامل": "Entièrement terminée",
+  "قراءة فقط": "Lecture seule",
+  "تحديث البيانات": "Actualiser les données",
+  "المؤشرات التنفيذية واتجاهات المخزون": "Indicateurs opérationnels et tendances du stock",
+  "المخزون حسب المخزن والمنتج (بالقنطار)": "Stock par magasin et par produit (en quintaux)",
+  "إجمالي الكميات المتوفرة في كل مخزن (بالقنطار)": "Quantités totales disponibles dans chaque magasin (en quintaux)",
+  "الفواتير المسجلة مؤخراً": "Factures récemment enregistrées",
+  "تسجيل فاتورة": "Enregistrer une facture",
+  "تعديل فاتورة": "Modifier une facture",
+  "حفظ الفاتورة": "Enregistrer la facture",
+  "حفظ الفاتورة وإذن التسليم": "Enregistrer la facture et le bon de livraison",
+  "الفلاح / المستفيد": "Agriculteur / bénéficiaire",
+  "الفلاح / المؤسسة": "Agriculteur / organisme",
+  "اسم الفلاح": "Nom de l'agriculteur",
+  "اللقب / الاسم الأول": "Nom / prénom",
+  "الاسم (Nom)": "Nom",
+  "اللقب / الاسم الشخصي (Prénom)": "Prénom",
+  "رقم بطاقة الفلاح": "N° de carte d'agriculteur",
+  "بحث في الفواتير": "Rechercher dans les factures",
+  "تسليم السماد للفلاحين": "Distribution d'engrais aux agriculteurs",
+  "إصدار وطباعة إذن خروج (BON DE SORTIE)": "Émettre et imprimer un bon de sortie",
+  "حفظ وإصدار إذن الخروج": "Enregistrer et émettre le bon de sortie",
+  "التحقق من إذن الخروج عند البوابة (QR)": "Vérifier le bon de sortie à la porte (QR)",
+  "التحقق العام من إذن الخروج": "Vérification publique du bon de sortie",
+  "فحص الإذن": "Vérifier le bon",
+  "مسح بالكاميرا": "Scanner avec la caméra",
+  "إيقاف الكاميرا": "Arrêter la caméra",
+  "طباعة الوصل": "Imprimer le reçu",
+  "تحميل الوصل PDF": "Télécharger le reçu PDF",
+  "أرشيف الملفات المستلمة": "Archives des dossiers reçus",
+  "إنشاء مستخدم جديد وتخصيص صلاحياته": "Créer un utilisateur et définir ses autorisations",
+  "إنشاء المستخدم": "Créer l'utilisateur",
+  "إضافة منصب جديد": "Ajouter un nouveau rôle",
+  "بحث في المستخدمين": "Rechercher des utilisateurs",
+  "كل الأدوار": "Tous les rôles",
+  "كل الحسابات": "Tous les comptes",
+  "المفعَّلون فقط": "Comptes actifs uniquement",
+  "المعلَّقون فقط": "Comptes suspendus uniquement",
+  "الأسمدة المتوفرة وأسعارها": "Engrais disponibles et leurs prix",
+  "الأدوار القادمة في الانتظار": "Prochains numéros dans la file d'attente",
+  "حالة الأصناف المتوفرة بالمخازن": "Disponibilité des produits dans les magasins",
+  "المظهر": "Apparence",
+  "ملء الشاشة": "Plein écran",
+  "السعر المدعّم للوحدة:": "Prix subventionné par unité :",
+  "السعر المدعّم للعبوة:": "Prix subventionné par emballage :",
+  "السعر TTC للوحدة:": "Prix TTC par unité :",
+  "السعر TTC للعبوة:": "Prix TTC par emballage :"
+};
+const CCLS_I18N_ORIGINAL = new WeakMap();
+function translateStaticText(root = document) {
+  const french = getAppSettings().language === "fr";
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const original = CCLS_I18N_ORIGINAL.has(node) ? CCLS_I18N_ORIGINAL.get(node) : node.nodeValue;
+    if (!CCLS_I18N_ORIGINAL.has(node)) CCLS_I18N_ORIGINAL.set(node, original);
+    const key = original.trim();
+    if (!key || node.parentElement?.closest("script,style,textarea,[contenteditable='true'],input")) continue;
+    const translated = CCLS_TRANSLATIONS[key];
+    if (french && translated) node.nodeValue = original.replace(key, translated);
+    else if (!french && node.nodeValue !== original) node.nodeValue = original;
+  }
+  if (root.querySelectorAll) {
+    root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(el => {
+      ["placeholder","title","aria-label"].forEach(attr => {
+        const originalKey = "cclsI18n" + attr.replace(/(^|-)([a-z])/g, (_,a,b)=>b.toUpperCase());
+        if (!el.dataset[originalKey]) el.dataset[originalKey] = el.getAttribute(attr) || "";
+        const original = el.dataset[originalKey];
+        const translated = CCLS_TRANSLATIONS[original];
+        if (french && translated) el.setAttribute(attr, translated);
+        else if (!french && original) el.setAttribute(attr, original);
+      });
+    });
+  }
+}
+let CCLS_I18N_OBSERVER = null;
+function refreshStaticTranslations() {
+  if (typeof document === "undefined") return;
+  translateStaticText(document.body || document.documentElement);
+  if (!CCLS_I18N_OBSERVER && typeof MutationObserver !== "undefined" && document.body) {
+    CCLS_I18N_OBSERVER = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(node => {
+        if (node.nodeType === Node.ELEMENT_NODE) translateStaticText(node);
+        else if (node.nodeType === Node.TEXT_NODE) {
+          const original = node.nodeValue;
+          const key = original.trim();
+          if (getAppSettings().language === "fr" && CCLS_TRANSLATIONS[key]) {
+            CCLS_I18N_ORIGINAL.set(node, original);
+            node.nodeValue = original.replace(key, CCLS_TRANSLATIONS[key]);
+          }
+        }
+      }));
+    });
+    CCLS_I18N_OBSERVER.observe(document.body, { childList: true, subtree: true });
+  }
+}
+window.refreshCCLSTranslations = refreshStaticTranslations;
+
 function applyVisualSettings(settings) {
   const s = settings || getAppSettings();
   if (typeof document !== "undefined" && document.documentElement) {
@@ -153,6 +306,7 @@ function applyVisualSettings(settings) {
     document.documentElement.setAttribute("dir", s.language === "fr" ? "ltr" : "rtl");
     document.documentElement.setAttribute("data-font-scale", s.fontScale || "normal");
     document.documentElement.setAttribute("data-palette", ["agricultural", "official", "calm"].includes(s.palette) ? s.palette : "agricultural");
+    if (document.body) refreshStaticTranslations();
   }
 }
 
