@@ -9,7 +9,10 @@ const LOW_STOCK_KEY = "ccls_low_stock_threshold";
 const DEFAULT_LOW_STOCK = 5;
 const THEME_KEY = "ccls_theme";
 const APP_SETTINGS_KEY = "ccls_app_settings";
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
+const USER_PREFS_PREFIX = "ccls_user_preferences_v1_";
+const PERSONAL_PREF_KEYS = ["theme", "density", "numberLocale", "decimals", "language", "fontScale", "digitStyle", "calendarType", "dateFormat"];
+let APP_PREF_USER_ID = null;
 const FARMER_CARD_PHOTOS_KEY = "ccls_invoice_card_photos_v1";
 
 const DEFAULT_APP_SETTINGS = {
@@ -17,6 +20,11 @@ const DEFAULT_APP_SETTINGS = {
   density: "comfortable",
   decimals: 2,
   numberLocale: "fr-FR",
+  language: "ar",
+  fontScale: "normal",
+  digitStyle: "western",
+  calendarType: "gregorian",
+  dateFormat: "DD/MM/YYYY",
   threshold: DEFAULT_LOW_STOCK,
   expiryAlertDays: 30,
   unitLabel: "قنطار",
@@ -44,7 +52,10 @@ function getAppSettings() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
-        Object.assign(merged, parsed);
+        const systemSettings = { ...parsed };
+        if (APP_PREF_USER_ID) PERSONAL_PREF_KEYS.forEach(key => delete systemSettings[key]);
+        Object.assign(merged, systemSettings);
+        if (!APP_PREF_USER_ID) PERSONAL_PREF_KEYS.forEach(key => { if (parsed[key] !== undefined) merged[key] = parsed[key]; });
       }
     }
     const legacyThreshold = localStorage.getItem(LOW_STOCK_KEY);
@@ -57,11 +68,22 @@ function getAppSettings() {
       merged.theme = legacyTheme;
     }
   } catch (_) {}
+  if (APP_PREF_USER_ID) {
+    try {
+      const personal = JSON.parse(localStorage.getItem(USER_PREFS_PREFIX + APP_PREF_USER_ID) || "{}");
+      if (personal && typeof personal === "object") PERSONAL_PREF_KEYS.forEach(key => { if (personal[key] !== undefined) merged[key] = personal[key]; });
+    } catch (_) {}
+  }
   merged.threshold = Number.isFinite(Number(merged.threshold)) && Number(merged.threshold) >= 0 ? Number(merged.threshold) : DEFAULT_LOW_STOCK;
   merged.expiryAlertDays = Number.isFinite(Number(merged.expiryAlertDays)) && Number(merged.expiryAlertDays) >= 1 ? Number(merged.expiryAlertDays) : 30;
   merged.decimals = [0, 1, 2].includes(Number(merged.decimals)) ? Number(merged.decimals) : 2;
   merged.autoLogoutMin = [0, 15, 30, 60].includes(Number(merged.autoLogoutMin)) ? Number(merged.autoLogoutMin) : 0;
   merged.numberLocale = merged.numberLocale === "ar-DZ" ? "ar-DZ" : "fr-FR";
+  merged.language = merged.language === "fr" ? "fr" : "ar";
+  merged.fontScale = ["large", "xlarge"].includes(merged.fontScale) ? merged.fontScale : "normal";
+  merged.digitStyle = merged.digitStyle === "arabic" ? "arabic" : "western";
+  merged.calendarType = ["hijri", "both"].includes(merged.calendarType) ? merged.calendarType : "gregorian";
+  merged.dateFormat = ["YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY"].includes(merged.dateFormat) ? merged.dateFormat : "DD/MM/YYYY";
   merged.density = merged.density === "compact" ? "compact" : "comfortable";
   merged.printOrientation = merged.printOrientation === "portrait" ? "portrait" : "landscape";
   merged.printShowLogo = merged.printShowLogo !== false;
@@ -79,7 +101,16 @@ function getAppSettings() {
 function saveAppSettings(patch) {
   const next = { ...getAppSettings(), ...(patch || {}) };
   try {
-    localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(next));
+    const stored = { ...next };
+    if (APP_PREF_USER_ID) {
+      const personal = Object.fromEntries(PERSONAL_PREF_KEYS.map(key => [key, next[key]]));
+      PERSONAL_PREF_KEYS.forEach(key => delete stored[key]);
+      localStorage.setItem(USER_PREFS_PREFIX + APP_PREF_USER_ID, JSON.stringify(personal));
+      if (typeof sb !== "undefined" && sb && ME?.id) {
+        sb.from("user_preferences").upsert({ user_id: APP_PREF_USER_ID, preferences: personal, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(({ error }) => { if (error) console.warn("User preferences sync failed:", error.message); });
+      }
+    }
+    localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(stored));
     localStorage.setItem(LOW_STOCK_KEY, String(next.threshold));
     localStorage.setItem(THEME_KEY, next.theme);
   } catch (_) {}
@@ -91,6 +122,7 @@ function saveAppSettings(patch) {
 function resetAppSettings() {
   try {
     localStorage.removeItem(APP_SETTINGS_KEY);
+    if (APP_PREF_USER_ID) localStorage.removeItem(USER_PREFS_PREFIX + APP_PREF_USER_ID);
     localStorage.setItem(LOW_STOCK_KEY, String(DEFAULT_LOW_STOCK));
     localStorage.setItem(THEME_KEY, "auto");
   } catch (_) {}
@@ -108,6 +140,9 @@ function applyVisualSettings(settings) {
     else document.documentElement.removeAttribute("data-density");
     if (s.theme === "light" || s.theme === "dark") document.documentElement.setAttribute("data-theme", s.theme);
     else document.documentElement.removeAttribute("data-theme");
+    document.documentElement.setAttribute("lang", s.language === "fr" ? "fr" : "ar");
+    document.documentElement.setAttribute("dir", s.language === "fr" ? "ltr" : "rtl");
+    document.documentElement.setAttribute("data-font-scale", s.fontScale || "normal");
   }
 }
 
@@ -1472,8 +1507,28 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const today = () => new Date().toISOString().slice(0, 10);
 const n = v => {
   const s = getAppSettings();
-  return Number(v).toLocaleString(s.numberLocale, { maximumFractionDigits: s.decimals });
+  return new Intl.NumberFormat(s.numberLocale || "fr-FR", { maximumFractionDigits: s.decimals, numberingSystem: s.digitStyle === "arabic" ? "arab" : "latn" }).format(Number(v));
 };
+function formatUserDate(value, options = {}) {
+  if (!value) return "—";
+  const raw = String(value);
+  const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? new Date(raw + "T12:00:00") : new Date(value);
+  if (Number.isNaN(date.getTime())) return raw;
+  const s = getAppSettings();
+  const locale = s.language === "fr" ? "fr-FR" : "ar-DZ";
+  const opts = options.includeTime ? { dateStyle: "short", timeStyle: "short" } : { day: "2-digit", month: "2-digit", year: "numeric" };
+  const numberingSystem = s.digitStyle === "arabic" ? "arab" : "latn";
+  const gregorian = new Intl.DateTimeFormat(locale, { ...opts, numberingSystem }).format(date);
+  let formatted = gregorian;
+  if (!options.includeTime && s.dateFormat === "YYYY-MM-DD") formatted = [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+  if (!options.includeTime && s.dateFormat === "DD-MM-YYYY") formatted = [String(date.getDate()).padStart(2,"0"), String(date.getMonth()+1).padStart(2,"0"), date.getFullYear()].join("-");
+  if (s.calendarType !== "gregorian") {
+    const hijri = new Intl.DateTimeFormat(locale, { ...opts, calendar: "islamic-umalqura", numberingSystem }).format(date);
+    return s.calendarType === "hijri" ? hijri : formatted + " / " + hijri;
+  }
+  return formatted;
+}
+window.formatUserDate = formatUserDate;
 function applyTheme(mode) {
   const m = mode === "light" || mode === "dark" ? mode : "auto";
   saveAppSettings({ theme: m });
@@ -1996,12 +2051,14 @@ const ACCOUNT_HTML = `<section id="account" hidden>
             <option value="compact">مضغوط (لعرض بيانات أكثر)</option>
           </select>
         </label>
-        <label>تنسيق الأرقام
-          <select name="numberLocale" id="cfgNumLocale">
-            <option value="fr-FR">أرقام لاتينية قياسية (1 250,5)</option>
-            <option value="ar-DZ">تنسيق الجزائر العربي</option>
-          </select>
+        <label>تنسيق المنطقة للأرقام
+          <select name="numberLocale" id="cfgNumLocale"><option value="fr-FR">فرنسي (1 250,5)</option><option value="ar-DZ">عربي الجزائر</option></select>
         </label>
+        <label>لغة الواجهة<select name="language" id="cfgLanguage"><option value="ar">العربية (RTL)</option><option value="fr">Français (LTR)</option></select></label>
+        <label>حجم الخط<select name="fontScale" id="cfgFontScale"><option value="normal">عادي</option><option value="large">كبير</option><option value="xlarge">كبير جداً</option></select></label>
+        <label>شكل الأرقام<select name="digitStyle" id="cfgDigitStyle"><option value="western">غربية 123</option><option value="arabic">هندية ١٢٣</option></select></label>
+        <label>التقويم<select name="calendarType" id="cfgCalendarType"><option value="gregorian">ميلادي</option><option value="hijri">هجري أم القرى</option><option value="both">ميلادي وهجري</option></select></label>
+        <label>صيغة التاريخ<select name="dateFormat" id="cfgDateFormat"><option value="DD/MM/YYYY">يوم/شهر/سنة</option><option value="DD-MM-YYYY">يوم-شهر-سنة</option><option value="YYYY-MM-DD">سنة-شهر-يوم (ISO)</option></select></label>
         <label>عدد الخانات العشرية
           <select name="decimals" id="cfgDecimals">
             <option value="0">بدون كسور (0)</option>
@@ -2019,6 +2076,12 @@ const ACCOUNT_HTML = `<section id="account" hidden>
     <div class="cfg-pane" data-cfg-pane="backup" hidden>
       <h3>النسخ الاحتياطي، الاستعادة، وحالة النظام</h3>
       <div class="cards" id="cfgSysCards" style="margin-bottom:14px"></div>
+      <section class="card" style="margin-bottom:14px;padding:14px"><h3>وضع الصيانة العام (قراءة فقط)</h3>
+        <p id="maintenanceStatus" class="info">جارٍ التحقق من حالة الصيانة...</p>
+        <label>رسالة الصيانة للمستخدمين<textarea id="maintenanceMessage" rows="2" maxlength="500" placeholder="التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط."></textarea></label>
+        <button type="button" class="f" id="maintenanceToggleBtn">تحميل حالة الصيانة</button>
+        <small>تتطلب هذه الميزة تثبيت ملف supabase-maintenance-preferences.sql. الحماية النهائية داخل قاعدة البيانات.</small>
+      </section>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
         <button type="button" class="p" id="backupExportBtn">تصدير نسخة احتياطية JSON</button>
         <label class="f" style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin:0;cursor:pointer;padding:9px 14px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);min-height:42px">
@@ -2185,6 +2248,11 @@ function startApp({ page, tabs, ready }) {
     $("#cfgTheme").value = s.theme;
     $("#cfgDensity").value = s.density;
     $("#cfgNumLocale").value = s.numberLocale;
+    $("#cfgLanguage").value = s.language;
+    $("#cfgFontScale").value = s.fontScale;
+    $("#cfgDigitStyle").value = s.digitStyle;
+    $("#cfgCalendarType").value = s.calendarType;
+    $("#cfgDateFormat").value = s.dateFormat;
     $("#cfgDecimals").value = String(s.decimals);
     $("#cfgSound").checked = !!s.soundFeedback;
 
@@ -2237,6 +2305,11 @@ function startApp({ page, tabs, ready }) {
       theme: $("#cfgTheme").value,
       density: $("#cfgDensity").value,
       numberLocale: $("#cfgNumLocale").value,
+      language: $("#cfgLanguage").value,
+      fontScale: $("#cfgFontScale").value,
+      digitStyle: $("#cfgDigitStyle").value,
+      calendarType: $("#cfgCalendarType").value,
+      dateFormat: $("#cfgDateFormat").value,
       decimals: Number($("#cfgDecimals").value),
       soundFeedback: $("#cfgSound").checked
     });
@@ -2424,6 +2497,13 @@ function startApp({ page, tabs, ready }) {
     try { await loadCatalog(); } catch (x) { $("#app").hidden = true; $("#cfg").textContent = "تعذّر تحميل المناصب والصلاحيات: " + x.message + " (نفّذ supabase-setup.sql)"; $("#cfg").hidden = false; return; }
     const { data: me } = await sb.from("profiles").select("*").eq("user_id", s.user.id).maybeSingle();
     ME = me ? { ...me, id: s.user.id, email: me.email || s.user.email } : { id: s.user.id, email: s.user.email };
+    APP_PREF_USER_ID = s.user.id;
+    try {
+      const { data: prefRow, error: prefError } = await sb.from("user_preferences").select("preferences").eq("user_id", s.user.id).maybeSingle();
+      if (!prefError && prefRow?.preferences && typeof prefRow.preferences === "object") localStorage.setItem(USER_PREFS_PREFIX + s.user.id, JSON.stringify(prefRow.preferences));
+    } catch (_) {}
+    applyVisualSettings(getAppSettings());
+    await refreshMaintenanceMode();
     const P = permsOf(me);
     ME_PERMS = P;
     const currentPageFile = page + ".html";
@@ -2461,7 +2541,7 @@ function startApp({ page, tabs, ready }) {
     $("#menu").classList.toggle("on", !!s);
     if (!s) {
       stopSessionMonitor();
-      ME = null; ME_PERMS = [];
+      ME = null; ME_PERMS = []; APP_PREF_USER_ID = null;
       $("#who").textContent = ""; $("#links").innerHTML = ""; $("#cfg").hidden = true; setNavOpen(false);
       requestAnimationFrame(syncHeaderHeight);
       return;
