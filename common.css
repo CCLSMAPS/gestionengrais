@@ -2197,3 +2197,21 @@ html[data-theme="dark"][data-palette="agricultural"] {
   --pt: #07170f;
   --focus-ring: rgba(85, 197, 138, .30);
 }
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"])[data-palette="official"] {
+    --pr: #6aa9e8; --pr-hover: #8bbdf0;
+    --pr-soft: rgba(106, 169, 232, .16); --pt: #071525;
+    --focus-ring: rgba(106, 169, 232, .30);
+  }
+  html:not([data-theme="light"])[data-palette="calm"] {
+    --pr: #aab4bf; --pr-hover: #c4ccd4;
+    --pr-soft: rgba(170, 180, 191, .16); --pt: #151a20;
+    --focus-ring: rgba(170, 180, 191, .30);
+  }
+  html:not([data-theme="light"])[data-palette="agricultural"] {
+    --pr: #55c58a; --pr-hover: #78d6a4;
+    --pr-soft: rgba(85, 197, 138, .16); --pt: #07170f;
+    --focus-ring: rgba(85, 197, 138, .30);
+  }
+}
