@@ -1781,7 +1781,8 @@ const COMMON_FRENCH_LABELS = {
   "4. تسيير المخزن": "4. Gestion du stock",
   "5. إحصائيات الزراعات": "5. Statistiques des cultures",
   "6. المستخدمون": "6. Utilisateurs",
-  "6. المستخدمون والصلاحيات": "6. Utilisateurs et autorisations"
+  "6. المستخدمون والصلاحيات": "6. Utilisateurs et autorisations",
+  "الإعدادات": "Paramètres"
 };
 function uiLabel(arabicLabel) {
   return getAppSettings().language === "fr" ? (COMMON_FRENCH_LABELS[arabicLabel] || arabicLabel) : arabicLabel;
@@ -2349,6 +2350,31 @@ function startApp({ page, tabs, ready }) {
 
   function syncSettingsUI() {
     const s = getAppSettings();
+    const french = s.language === "fr";
+    const cfgLabels = french
+      ? { profile: "Compte et sécurité", org: "Organisation et impression", inventory: "Stock et alertes", features: "Rendez-vous et notifications", appearance: "Apparence et affichage", backup: "Sauvegarde et système" }
+      : { profile: "الحساب والأمان", org: "المؤسسة والطباعة", inventory: "المخزون والتنبيهات", features: "المواعيد والإشعارات", appearance: "المظهر والعرض", backup: "النسخ الاحتياطي والنظام" };
+    $("#cfgTabs").querySelectorAll("[data-cfg-tab]").forEach(btn => { btn.textContent = cfgLabels[btn.dataset.cfgTab] || btn.textContent; });
+    const appearanceLabels = {
+      cfgNumLocale: french ? "Format régional des nombres" : "تنسيق المنطقة للأرقام",
+      cfgLanguage: french ? "Langue de l'interface" : "لغة الواجهة",
+      cfgFontScale: french ? "Taille du texte" : "حجم الخط",
+      cfgDigitStyle: french ? "Style des chiffres" : "شكل الأرقام",
+      cfgCalendarType: french ? "Calendrier" : "التقويم",
+      cfgDateFormat: french ? "Format de date" : "صيغة التاريخ"
+    };
+    Object.entries(appearanceLabels).forEach(([id, label]) => {
+      const el = $("#" + id);
+      if (el?.closest("label")?.firstChild) el.closest("label").firstChild.textContent = label + " ";
+    });
+    const optionLabels = french
+      ? { cfgFontScale: ["Normal", "Grand", "Très grand"], cfgDigitStyle: ["Occidentaux 123", "Arabo-indiens ١٢٣"], cfgCalendarType: ["Grégorien", "Hégirien (Oumm al-Qura)", "Les deux"], cfgDateFormat: ["JJ/MM/AAAA", "JJ-MM-AAAA", "AAAA-MM-JJ (ISO)"], cfgNumLocale: ["Français (1 250,5)", "Arabe - Algérie"] }
+      : { cfgFontScale: ["عادي", "كبير", "كبير جداً"], cfgDigitStyle: ["غربية 123", "هندية ١٢٣"], cfgCalendarType: ["ميلادي", "هجري أم القرى", "ميلادي وهجري"], cfgDateFormat: ["يوم/شهر/سنة", "يوم-شهر-سنة", "سنة-شهر-يوم (ISO)"], cfgNumLocale: ["فرنسي (1 250,5)", "عربي الجزائر"] };
+    Object.entries(optionLabels).forEach(([id, labels]) => {
+      const el = $("#" + id);
+      if (el) [...el.options].forEach((option, index) => { if (labels[index]) option.textContent = labels[index]; });
+    });
+    $("#pwb").textContent = uiLabel("الإعدادات");
     $("#cfgThreshold").value = s.threshold;
     $("#cfgExpiryDays").value = s.expiryAlertDays;
     $("#cfgUnitLabel").value = s.unitLabel;
@@ -2430,6 +2456,9 @@ function startApp({ page, tabs, ready }) {
       soundFeedback: $("#cfgSound").checked
     });
     window.dispatchEvent(new CustomEvent("ccls:theme-change", { detail: $("#cfgTheme").value }));
+    nav.querySelectorAll("button[data-t]").forEach(btn => { const tab = tabs.find(t => t[0] === btn.dataset.t); if (tab) btn.textContent = uiLabel(tab[1]); });
+    $("#links").querySelectorAll("a.lk").forEach(link => { const pg = PAGES.find(p => p[0] === link.getAttribute("href")); if (pg) link.textContent = uiLabel(pg[1]); });
+    syncSettingsUI();
     try {
       const syncResult = window.cclsPreferenceSync ? await window.cclsPreferenceSync : { ok: true };
       if (syncResult?.ok === false) throw new Error(syncResult.error || "فشلت المزامنة");
