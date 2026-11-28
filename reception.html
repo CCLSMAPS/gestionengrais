@@ -465,7 +465,7 @@ function renderArchive() {
 function buildSlipHtml(d) {
   const sup = d.superficie !== "" && d.superficie != null ? `${n(d.superficie)} ha` : "—";
   const dt = d.reception_date
-    ? new Date(d.reception_date + "T00:00:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })
+    ? window.formatUserDate ? window.formatUserDate(d.reception_date) : new Date(d.reception_date + "T00:00:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })
     : "";
   const camp = d.camp || "2026/2027";
   const copy = () => `
