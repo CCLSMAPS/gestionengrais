@@ -2137,3 +2137,19 @@ html[data-theme="dark"] .row-depleting-critical:hover {
   font-size: 0.77rem;
   color: var(--mu);
 }
+
+
+/* Accessibility: per-user text scaling */
+html[data-font-scale="large"] { font-size: 18px; }
+html[data-font-scale="xlarge"] { font-size: 20px; }
+html[data-font-scale="normal"], html:not([data-font-scale]) { font-size: 16px; }
+html[data-font-scale="large"] input,
+html[data-font-scale="large"] select,
+html[data-font-scale="large"] textarea,
+html[data-font-scale="xlarge"] input,
+html[data-font-scale="xlarge"] select,
+html[data-font-scale="xlarge"] textarea { font-size: 1em; min-height: 2.7em; }
+html[data-font-scale="large"] button,
+html[data-font-scale="xlarge"] button { min-height: 2.7em; }
+html[dir="ltr"] body { direction: ltr; }
+html[dir="rtl"] body { direction: rtl; }
