@@ -1552,8 +1552,9 @@ function renderMaintenanceBanner() {
   const el = ensureMaintenanceBanner();
   if (!el) return;
   el.style.display = CCLS_MAINTENANCE.enabled ? "block" : "none";
+  const isFrench = document.documentElement?.lang === "fr";
   el.textContent = CCLS_MAINTENANCE.enabled
-    ? "وضع الصيانة مفعّل — القراءة متاحة والتعديلات متوقفة. " + (CCLS_MAINTENANCE.message || "نعتذر عن الإزعاج.")
+    ? (isFrench ? "Mode maintenance activé — consultation autorisée, modifications suspendues. " : "وضع الصيانة مفعّل — القراءة متاحة والتعديلات متوقفة. ") + (CCLS_MAINTENANCE.message || (isFrench ? "Merci de votre compréhension." : "نعتذر عن الإزعاج."))
     : "";
   if (document.documentElement) document.documentElement.setAttribute("data-maintenance", CCLS_MAINTENANCE.enabled ? "on" : "off");
 }
@@ -1578,8 +1579,8 @@ async function refreshMaintenanceMode() {
   const panel = typeof document !== "undefined" ? document.getElementById("maintenanceAdminPanel") : null;
   if (panel) panel.hidden = !isAdmin;
   if (status) status.textContent = CCLS_MAINTENANCE.unavailable
-    ? "ميزة الصيانة غير جاهزة: نفّذ ملف supabase-maintenance-preferences.sql أولاً."
-    : CCLS_MAINTENANCE.enabled ? "الصيانة مفعّلة — جميع عمليات الكتابة محظورة على مستوى قاعدة البيانات." : "النظام يعمل بصورة طبيعية.";
+    ? (isFrench ? "Mode maintenance indisponible : exécutez d'abord supabase-maintenance-preferences.sql." : "ميزة الصيانة غير جاهزة: نفّذ ملف supabase-maintenance-preferences.sql أولاً.")
+    : CCLS_MAINTENANCE.enabled ? (isFrench ? "Maintenance active — les écritures sont bloquées au niveau de la base de données." : "الصيانة مفعّلة — جميع عمليات الكتابة محظورة على مستوى قاعدة البيانات.") : (isFrench ? "Le système fonctionne normalement." : "النظام يعمل بصورة طبيعية.");
   if (msg && !msg.value) msg.value = CCLS_MAINTENANCE.message || "التطبيق في وضع الصيانة مؤقتاً. يمكنك الاطلاع على البيانات فقط.";
   if (btn) {
     btn.disabled = !isAdmin || !!CCLS_MAINTENANCE.unavailable;
@@ -1954,7 +1955,7 @@ function applyActionPermissions(root = document) {
   const sysSec = $("#cfgSystemGuard");
   if (sysSec) {
     sysSec.querySelectorAll("input, select, button").forEach(el => {
-      if (el.id === "cfgTheme") return;
+      if (el.id === "cfgTheme" || el.closest('[data-cfg-pane="appearance"]')) return;
       el.disabled = !canSysSettings;
     });
     const sysNote = $("#cfgSysNote");
