@@ -83,6 +83,16 @@ const CSP_HEADER = [
   "form-action 'self'",
 ].join("; ");
 
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  res.setHeader("Content-Security-Policy", CSP_HEADER);
+  next();
+});
+
 app.use(async (req, res, next) => {
   if (!req.path.startsWith("/api/") || req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
   const authorization = String(req.headers.authorization || "");
@@ -107,16 +117,6 @@ app.use(async (req, res, next) => {
     // Database triggers remain the authoritative protection if the status check is unavailable.
   }
   return next();
-});
-
-app.use((req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
-  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-  res.setHeader("X-DNS-Prefetch-Control", "off");
-  res.setHeader("Content-Security-Policy", CSP_HEADER);
-  next();
 });
 
 // ===== In-Memory Stores (Sanitized Non-PII Aggregates & Public Bon Summaries) =====
