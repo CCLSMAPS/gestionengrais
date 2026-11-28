@@ -145,12 +145,17 @@
     <label>مخزون احتياطي (أيام)<input name="safety_days" type="number" min="0" value="7"></label>
     <label>معدل الفقد العادي (%)<input name="normal_loss_pct" type="number" step="0.01" min="0" max="100" value="0" placeholder="مثال: 1.5"></label>
     <label>وزن الكيس (كغ)<input name="bag_weight_kg" type="number" step="0.1" min="0" value="50" placeholder="50 (0 للسائب)"></label>
+    <label>طريقة البيع
+      <select name="sale_basis"><option value="bulk_qtx">سائب بالقنطار</option><option value="kg">معبأ بالكيلوغرام</option><option value="liter">سائل باللتر</option></select>
+    </label>
+    <label>نوع العبوة<input name="package_label" placeholder="كيس، قارورة، عبوة..."></label>
+    <label>وزن/حجم العبوة<input name="package_size" type="number" min="0" step="any" placeholder="مثال: 5"></label>
+    <label>وحدة العبوة<select name="package_unit"><option value="kg">كغ</option><option value="liter">لتر</option><option value="none">بدون</option></select></label>
+    <label>السعر المدعّم للوحدة الأساسية (دج)<input name="subsidized_unit_price" type="number" min="0" step="any"></label>
+    <label>السعر TTC للوحدة الأساسية (دج)<input name="ttc_unit_price" type="number" min="0" step="any"></label>
+    <label style="display:flex;align-items:center;gap:8px"><input name="kiosk_visible" type="checkbox" checked> إظهار في شاشة Kiosk</label>
     <label>الوحدة الافتراضية
-      <select name="default_unit">
-        <option value="qtx">قنطار (100 كغ)</option>
-        <option value="bag">كيس</option>
-        <option value="ton">طن (10 قنطار)</option>
-      </select>
+      <select name="default_unit"><option value="qtx">قنطار (100 كغ)</option><option value="bag">كيس</option><option value="ton">طن (10 قنطار)</option></select>
     </label>
     <button class="p">إضافة منتج</button>
   </form>
@@ -1164,13 +1169,20 @@ $("#fpr").onsubmit = async e => {
     safety_days: +f.safety_days,
     normal_loss_pct: Number(pct.toFixed(2)),
     bag_weight_kg: Number(bw.toFixed(2)),
-    default_unit: du
+    default_unit: du,
+    sale_basis: f.sale_basis || "bulk_qtx",
+    package_label: String(f.package_label || "").trim().slice(0,60),
+    package_size: Number(f.package_size || 0),
+    package_unit: f.package_unit || "none",
+    subsidized_unit_price: Number(f.subsidized_unit_price || 0),
+    ttc_unit_price: Number(f.ttc_unit_price || 0),
+    kiosk_visible: f.kiosk_visible === "on"
   };
   let res = await sb.from("products").insert(payload).select().single();
   let usedFallback = false;
   if (res.error && isMissingProductMetaColumnError(res.error)) {
     usedFallback = true;
-    const { bag_weight_kg, default_unit, ...withLoss } = payload;
+    const { bag_weight_kg, default_unit, sale_basis, package_label, package_size, package_unit, subsidized_unit_price, ttc_unit_price, kiosk_visible, ...withLoss } = payload;
     res = await sb.from("products").insert(withLoss).select().single();
     if (res.error && isMissingProductMetaColumnError(res.error)) {
       const { normal_loss_pct, ...coreOnly } = withLoss;
@@ -1182,6 +1194,17 @@ $("#fpr").onsubmit = async e => {
   if (typeof saveProductUnitsMap === "function") {
     saveProductUnitsMap([{ id: res.data?.id, name: payload.name, bag_weight_kg: payload.bag_weight_kg, default_unit: payload.default_unit }]);
   }
+  try {
+    const key = "ccls_product_commercial_meta_v1";
+    const map = JSON.parse(localStorage.getItem(key) || "{}");
+    map[String(res.data?.id || payload.name)] = {
+      sale_basis: payload.sale_basis, package_label: payload.package_label,
+      package_size: payload.package_size, package_unit: payload.package_unit,
+      subsidized_unit_price: payload.subsidized_unit_price,
+      ttc_unit_price: payload.ttc_unit_price, kiosk_visible: payload.kiosk_visible
+    };
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch (_) {}
   toast(usedFallback ? "تمت الإضافة (حُفظت إعدادات الوحدات/الفقد محلياً — نفّذ supabase-ops.sql للمزامنة)" : "تمت الإضافة");
   e.target.reset();
   if ($("#fpr [name=bag_weight_kg]")) $("#fpr [name=bag_weight_kg]").value = "50";
