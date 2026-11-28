@@ -248,7 +248,7 @@ const CCLS_TRANSLATIONS = {
 const CCLS_I18N_ORIGINAL = new WeakMap();
 function translateStaticText(root = document) {
   const french = getAppSettings().language === "fr";
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
   let node;
   while ((node = walker.nextNode())) {
     const original = CCLS_I18N_ORIGINAL.has(node) ? CCLS_I18N_ORIGINAL.get(node) : node.nodeValue;
@@ -279,8 +279,8 @@ function refreshStaticTranslations() {
   if (!CCLS_I18N_OBSERVER && typeof MutationObserver !== "undefined" && document.body) {
     CCLS_I18N_OBSERVER = new MutationObserver(records => {
       records.forEach(record => record.addedNodes.forEach(node => {
-        if (node.nodeType === Node.ELEMENT_NODE) translateStaticText(node);
-        else if (node.nodeType === Node.TEXT_NODE) {
+        if (node.nodeType === 1 /* Node.ELEMENT_NODE */) translateStaticText(node);
+        else if (node.nodeType === 3 /* Node.TEXT_NODE */) {
           const original = node.nodeValue;
           const key = original.trim();
           if (getAppSettings().language === "fr" && CCLS_TRANSLATIONS[key]) {
