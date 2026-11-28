@@ -1266,18 +1266,19 @@ assert.match(commonSrc, /data-font-scale/);
 
 const dateFn = commonSrc.match(/function formatUserDate\(value, options = \{\}\) \{[\s\S]*?\n\}/)?.[0];
 assert.ok(dateFn, "Expected the shared user date formatter");
-const dateSandbox = { getAppSettings: () => ({
+let dateSettings = {
   language: "ar", digitStyle: "western", dateFormat: "DD/MM/YYYY", calendarType: "gregorian"
-}) };
+};
+const dateSandbox = { getAppSettings: () => dateSettings };
 vm.runInNewContext(dateFn, dateSandbox);
 assert.equal(dateSandbox.formatUserDate("2026-11-29"), "29/11/2026");
-dateSandbox.getAppSettings = () => ({
+dateSettings = {
   language: "ar", digitStyle: "arabic", dateFormat: "YYYY-MM-DD", calendarType: "gregorian"
-});
+};
 assert.equal(dateSandbox.formatUserDate("2026-11-29"), "٢٠٢٦-١١-٢٩");
-dateSandbox.getAppSettings = () => ({
+dateSettings = {
   language: "fr", digitStyle: "western", dateFormat: "DD-MM-YYYY", calendarType: "gregorian"
-});
+};
 assert.equal(dateSandbox.formatUserDate("2026-11-29"), "29-11-2026");
 
 const commonCss = fs.readFileSync(path.join(ROOT, "common.css"), "utf8");
