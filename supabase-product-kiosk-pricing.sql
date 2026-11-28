@@ -16,3 +16,6 @@ alter table public.products
 
 create index if not exists products_kiosk_visible_idx
   on public.products (kiosk_visible) where kiosk_visible = true;
+
+alter table public.products
+  add column if not exists image_url text not null default '';
