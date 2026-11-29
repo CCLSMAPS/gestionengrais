@@ -606,6 +606,20 @@ export function buildAnalyticsReportHtml(payload: AnalyticsReportPayload): strin
       '</td><td>' + num(m.withdrawnQty) + '</td><td class="' + (net < 0 ? "negative" : "positive") +
       '">' + (net > 0 ? "+" : "") + num(net) + '</td><td>' + val(m.topProduct) + '</td></tr>';
   }).join("") : '<tr><td colspan="6" class="empty">' + t.noData + '</td></tr>';
+  const maxMonthly = Math.max(1, ...monthRows.flatMap(m => [Number(m.receivedQty || 0), Number(m.withdrawnQty || 0)]));
+  const monthlyChart = monthRows.length ? '<div class="chart-panel"><div class="chart-heading">' +
+    t.monthly + '</div><div class="chart-legend"><span><i class="legend-in"></i>' + t.received +
+    '</span><span><i class="legend-out"></i>' + t.withdrawn + '</span></div><div class="bar-chart">' +
+    monthRows.map(m => '<div class="bar-group"><div class="bar-pair"><div class="bar-in" style="height:' +
+      Math.max(2, Number(m.receivedQty || 0) / maxMonthly * 100) + '%"></div><div class="bar-out" style="height:' +
+      Math.max(2, Number(m.withdrawnQty || 0) / maxMonthly * 100) + '%"></div></div><b>' +
+      val(m.label || m.month) + '</b></div>').join("") + '</div></div>' : '';
+  const maxCrop = Math.max(1, ...cropRows.map(r => Number(r.withdrawnQty || 0)));
+  const cropChart = cropRows.length ? '<div class="chart-panel"><div class="chart-heading">' +
+    t.crop + '</div><div class="rank-chart">' + cropRows.slice(0, 6).map(r =>
+      '<div class="rank-row"><span>' + val(r.culture) + '</span><div class="rank-track"><i style="width:' +
+      Math.max(1, Number(r.withdrawnQty || 0) / maxCrop * 100) + '%"></i></div><b>' +
+      num(r.withdrawnQty) + '</b></div>').join("") + '</div></div>' : '';
   const stockTable = stockRows.length ? stockRows.map(r =>
     '<tr><td class="name">' + val(r.name) + '</td><td>' + val(r.warehouse) +
     '</td><td>' + num(r.received) + '</td><td>' + num(r.withdrawn) +
@@ -637,6 +651,7 @@ export function buildAnalyticsReportHtml(payload: AnalyticsReportPayload): strin
     '.section-no{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:5px;background:#e8f2ec;color:#175236;font-size:8pt;margin-left:6px}' +
     '.filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:11px}.filter{border:1px solid #dce5de;border-radius:6px;padding:5px 7px;background:#fafcfb}.filter b{display:block;color:#65746a;font-size:7pt}.filter span{font-size:8.5pt;font-weight:700}' +
     '.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0 10px}.metric{border:1px solid #d4e0d7;border-top:3px solid #175236;border-radius:7px;padding:8px 10px;background:#f8fbf9;break-inside:avoid}.metric-label{font-size:7.5pt;color:#65746a}.metric-value{font-size:14pt;font-weight:800;color:#175236;margin-top:3px;overflow-wrap:anywhere}' +
+    '.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:8px 0 12px}.chart-panel{border:1px solid #d8e2da;border-radius:7px;padding:8px 10px;background:#fff;break-inside:avoid}.chart-heading{font-size:8.5pt;font-weight:800;color:#175236;margin-bottom:6px}.chart-legend{display:flex;gap:12px;font-size:7pt;color:#647268;margin-bottom:5px}.chart-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-left:4px}.legend-in{background:#1b7048}.legend-out{background:#d5a33a}.bar-chart{height:92px;display:flex;align-items:stretch;gap:5px;border-bottom:1px solid #d7e0d9;padding:3px 2px 0}.bar-group{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}.bar-pair{height:70px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px}.bar-in,.bar-out{width:28%;max-width:15px;border-radius:3px 3px 0 0;min-height:2px}.bar-in{background:#1b7048}.bar-out{background:#d5a33a}.bar-group b{font-size:6.5pt;color:#59685e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.rank-chart{display:grid;gap:7px}.rank-row{display:grid;grid-template-columns:22% 1fr auto;gap:6px;align-items:center;font-size:7pt}.rank-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank-track{height:8px;background:#edf1ee;border-radius:10px;overflow:hidden}.rank-track i{display:block;height:100%;background:linear-gradient(90deg,#175236,#65a77d);border-radius:10px}.rank-row>b{font-size:7pt;color:#175236;min-width:45px;text-align:left}' +
     '.insight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}.insight{border:1px solid #dce5de;border-radius:6px;padding:7px 9px}.insight b{display:block;font-size:7.5pt;color:#66756b}.insight strong{font-size:11pt;color:#1c3829}' +
     'table{width:100%;border-collapse:collapse;font-size:7.8pt;margin:5px 0 11px;table-layout:auto}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th{background:#e8f2ec;color:#174a32;font-weight:800;border:1px solid #c6d5ca;padding:6px 5px;text-align:center}td{border:1px solid #d8e0da;padding:5px;text-align:center;vertical-align:middle}td.name{text-align:right;font-weight:700}td.rank{color:#718076;width:22px}td.emphasis{font-weight:800;color:#175236}td.positive{font-weight:800;color:#175236}td.negative{font-weight:800;color:#b42318}.empty{padding:13px;color:#6b776f;text-align:center}' +
     '.report-sign{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:23px;break-inside:avoid}.sign-box{border-top:1px solid #aebbb2;padding-top:7px;text-align:center;color:#56645b;font-size:8pt}.report-footer{border-top:1px solid #dce5de;margin-top:15px;padding-top:7px;display:flex;justify-content:space-between;color:#6a776e;font-size:7pt}' +
@@ -656,6 +671,7 @@ export function buildAnalyticsReportHtml(payload: AnalyticsReportPayload): strin
       '<article class="metric"><div class="metric-label">' + t.remaining + '</div><div class="metric-value">' + num(totalRemaining) + '</div></article>' +
       '<article class="metric"><div class="metric-label">' + t.rate + '</div><div class="metric-value">' + num(deliveryRate) + '%</div></article>'
     )) + '</div><div class="insight-grid">' + insights + '</div>' +
+    '<div class="chart-grid">' + monthlyChart + cropChart + '</div>' +
     '<div class="section-title"><span class="section-no">03</span>' + t.crop + '</div>' +
     '<table><thead><tr><th>#</th><th>' + t.cultureName + '</th><th>' + t.invoices + '</th><th>' + t.withdrawals +
     '</th><th>' + t.invoiced + ' (' + t.unit + ')</th><th>' + t.delivered + ' (' + t.unit + ')</th><th>' +
