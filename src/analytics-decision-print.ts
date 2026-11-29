@@ -14,12 +14,6 @@ type Payload = {
   remainingRows?: Array<{ name: string; warehouse?: string; received: number; withdrawn: number; balance: number }>;
 };
 
-declare global {
-  interface Window {
-    printAnalyticsReport?: (payload: Payload, onNotice?: (msg: string, isErr?: boolean) => void) => void;
-    exportAnalyticsPdf?: (payload: Payload) => Promise<void>;
-  }
-}
 
 const esc = (v: unknown): string => String(v ?? "—").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -128,5 +122,5 @@ function openDecisionPrint(payload: Payload, notice?: (msg: string, isErr?: bool
   w.setTimeout(run, 600);
 }
 
-window.printAnalyticsReport = openDecisionPrint;
-window.exportAnalyticsPdf = async (payload: Payload) => openDecisionPrint(payload);
+(window as any).printAnalyticsReport = openDecisionPrint;
+(window as any).exportAnalyticsPdf = async (payload: Payload) => openDecisionPrint(payload);
