@@ -3,10 +3,15 @@ export {};
 type Row = Record<string, any>;
 type Payload = {
   filters?: { year?: string; warehouse?: string; product?: string; culture?: string; region?: string };
-  cards?: Array<{ label: string; value: string }>;
-  cropRows?: Array<Row>;
-  monthlyRows?: Array<Row>;
-  remainingRows?: Array<Row>;
+  cards: Array<{ label: string; value: string }>;
+  cropRows: Array<{
+    culture: string; invoiceCount: number; withdrawalCount?: number; invoicedQty: number;
+    withdrawnQty: number; remainingQty: number; invoicedValueDzd?: number; topProduct: string;
+  }>;
+  monthlyRows: Array<{
+    month: string; label: string; receiptCount: number; receivedQty: number; withdrawnQty: number; topProduct: string;
+  }>;
+  remainingRows?: Array<{ name: string; warehouse?: string; received: number; withdrawn: number; balance: number }>;
 };
 
 declare global {
