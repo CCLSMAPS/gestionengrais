@@ -32,8 +32,8 @@ function decisionHtml(p: Payload): string {
   const labels = fr ? {
     project: "PROJET DE DÉCISION ADMINISTRATIVE", subject: "Portant approbation de la situation analytique de gestion des stocks d’engrais",
     director: "Le Directeur de la Coopérative des Céréales et Légumes Secs de la wilaya d’Adrar,",
-    based: "Vu les textes réglementaires en vigueur ;", based2: "Vu les instructions et procédures internes relatives à la gestion des stocks ;",
-    based3: "Vu les données de gestion arrêtées à la date d’édition du présent document ;",
+    based: "Vu : ................................................................................ ;", based2: "Vu : ................................................................................ ;",
+    based3: "Vu : ................................................................................ ;",
     decides: "DÉCIDE :", art1: "Article 1 : La situation analytique de gestion des stocks d’engrais, établie selon le périmètre et les indicateurs figurant en annexe, est présentée pour examen et validation par l’autorité compétente.",
     art2: "Article 2 : Les tableaux statistiques annexés font partie intégrante du présent projet et constituent le support chiffré de la situation présentée.",
     art3: "Article 3 : Après validation et signature, les services concernés assurent le suivi, le rapprochement des données et la conservation du document conformément aux procédures internes.",
@@ -46,8 +46,8 @@ function decisionHtml(p: Payload): string {
   } : {
     project: "مشروع قرار إداري", subject: "يتضمن اعتماد الوضعية التحليلية لتسيير مخزون الأسمدة",
     director: "إن مدير تعاونية الحبوب والبقول الجافة لولاية أدرار،",
-    based: "بمقتضى النصوص والتنظيمات المعمول بها؛", based2: "وبناءً على التعليمات والإجراءات الداخلية المتعلقة بتسيير المخزون؛",
-    based3: "وبعد الاطلاع على بيانات التسيير المحصاة بتاريخ إعداد هذه الوثيقة؛",
+    based: "بمقتضى: ................................................................................؛", based2: "وبناءً على: ................................................................................؛",
+    based3: "وبعد الاطلاع على: ................................................................................؛",
     decides: "يقرر ما يأتي:", art1: "المادة الأولى: تُعرض الوضعية التحليلية لتسيير مخزون الأسمدة، وفق النطاق والمؤشرات المبينة في الملحق، على السلطة المختصة لدراستها والمصادقة عليها.",
     art2: "المادة الثانية: تُعد الجداول الإحصائية المرفقة جزءاً لا يتجزأ من مشروع القرار، وتشكل السند الرقمي للوضعية المعروضة.",
     art3: "المادة الثالثة: بعد المصادقة والإمضاء، تتولى المصالح المعنية متابعة المؤشرات ومطابقة البيانات وحفظ الوثيقة وفق الإجراءات الداخلية.",
@@ -90,7 +90,7 @@ function decisionHtml(p: Payload): string {
   @media screen{body{background:#e9ece9;padding:20px}.sheet{background:white;padding:15mm 16mm;box-shadow:0 2px 20px #0002;min-height:267mm}}
   @media print{.sheet{max-width:none;margin:0}.annex{break-before:page}}
   </style></head><body><main class="sheet">
-  <header class="letterhead"><div class="side">الجمهورية الجزائرية الديمقراطية الشعبية<br>الجهة الوصية: ................................</div><div class="mark">CCLS<br>ADRAR</div><div class="side">تعاونية الحبوب والبقول الجافة<br>ولاية أدرار</div></header>
+  <header class="letterhead"><div class="side">${fr ? "RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE<br>Autorité de tutelle : ........................" : "الجمهورية الجزائرية الديمقراطية الشعبية<br>الجهة الوصية: ........................"}</div><div class="mark">CCLS<br>ADRAR</div><div class="side">${fr ? "Coopérative des Céréales et Légumes Secs<br>Wilaya d’Adrar" : "تعاونية الحبوب والبقول الجافة<br>ولاية أدرار"}</div></header>
   <div class="doc-type">${labels.project}</div><div class="subject">${labels.subject}</div>
   <div class="meta"><span>${labels.number}: ....................</span><span>${labels.date}: ${esc(date)}</span></div>
   <div class="preamble">${labels.director}</div>
