@@ -9,6 +9,7 @@ await build({
     "src/culture-chart.tsx",
     "src/analytics-dashboard.tsx",
     "src/dossiers-pdf.ts",
+    "src/analytics-decision-print.ts",
   ],
   bundle: true,
   minify: true,
